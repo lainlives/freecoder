@@ -165,6 +165,10 @@ const core::Config& Client::config() const noexcept {
   return config_;
 }
 
+void Client::merge_config(const nlohmann::json& overlay) {
+  config_.merge(overlay);
+}
+
 core::Status Client::ensure_session_store() {
   if (session_) {
     return {};

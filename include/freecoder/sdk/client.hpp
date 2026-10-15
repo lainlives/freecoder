@@ -90,6 +90,11 @@ class Client {
   [[nodiscard]] const core::Config& config() const noexcept;
   [[nodiscard]] bool running() const noexcept { return running_; }
 
+  /// Deep-merge an overlay into the live configuration (later values win).
+  /// Does not reload plugins; used by interactive hosts to change model,
+  /// provider and sampling settings at runtime.
+  void merge_config(const nlohmann::json& overlay);
+
   /// Ensure the session store exists. Idempotent.
   core::Status ensure_session_store();
 
