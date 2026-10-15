@@ -5,6 +5,8 @@ and SDK. Phases are ordered; some phases overlap.
 
 Status: `[x]` done · `[-]` in progress · `[ ]` not started.
 
+Current: 131 GoogleTest cases green under the `debug` preset.
+
 ---
 
 ## Phase 0 — Foundation [x]
@@ -75,15 +77,17 @@ CLI.
       `FallbackProvider` retrying across models on retryable errors
 - [x] **2.5 Tool-calling bridge**: descriptors ⇄ provider tool schemas, with
       wire-name sanitization and reverse mapping
-
-A local in-process llama.cpp binding is scaffolded (`LlamaCppProvider`): it
-detects libllama at runtime and otherwise directs callers to `llama-server`. The
-full in-process inference loop remains future work.
+- [x] **2.6 In-process llama.cpp provider**: `LlamaCppProvider` loads a GGUF
+      model directly through the vendored llama.cpp submodule (no server),
+      applies the model's chat template, samples tokens and streams `model.delta`
+      events, with cooperative cancellation, GPU-layer offload and a configurable
+      sampler chain (top-k / top-p / temperature / seed)
 
 **Exit criteria met:** streaming chat with tool calls is covered by tests over a
 mock transport for both OpenAI-compatible and Anthropic providers, fallbacks are
 tested, and everything is reachable from the CLI
-(`freecoder --provider openrouter|anthropic|llama --model … agent "…"`).
+(`freecoder --provider openrouter|anthropic|llama|llamacpp --model … agent "…"`).
+`--provider llamacpp --model <path.gguf>` runs generation fully in-process.
 
 ---
 
@@ -147,8 +151,9 @@ sanitizers; tagged release produced.
 ## Dependency policy
 
 Standard library first. Current approved third-party dependencies:
-`nlohmann_json`, `fmt`, `spdlog`, `GTest` (build-time), and optionally
-`OpenSSL`, `libcurl`, `SQLite3`. New dependencies require review.
+`nlohmann_json`, `fmt`, `spdlog`, `GTest` (build-time), optionally `OpenSSL`,
+`libcurl`, `SQLite3`, and the vendored `llama.cpp` git submodule (used for the
+in-process provider in Phase 2.6). New dependencies require review.
 
 ## Commit conventions
 
