@@ -22,6 +22,8 @@
 #include "freecoder/server/api.hpp"
 #include "freecoder/server/client.hpp"
 #include "freecoder/server/http.hpp"
+#include "freecoder/tui/app.hpp"
+#include "freecoder/tui/backends.hpp"
 #include "freecoder/version.hpp"
 
 namespace {
@@ -50,6 +52,7 @@ void print_usage(std::ostream& out) {
       << "  agent <prompt>       Run the agent loop (mock model by default)\n"
       << "  events [topic]       Stream live events (server mode)\n"
       << "  serve                Start an HTTP server for clients to connect to\n"
+      << "  tui                  Interactive terminal UI (local or --server)\n"
       << "  run [--plugin DIR]   Start the engine (loads plugins) and idle\n\n"
       << "Options:\n"
       << "  -h, --help           Show this help\n"
@@ -529,6 +532,80 @@ int command_serve(const std::string& host, std::uint16_t port, const ProviderOpt
   return EXIT_SUCCESS;
 }
 
+#if defined(FREECODER_HAVE_CURL)
+int command_tui_remote(const std::string& url, const std::string& token) {
+  freecoder::agent::CurlHttpClient http;
+  freecoder::server::Client client(url, http);
+  client.set_token(token);
+  auto backend = freecoder::tui::make_remote_backend(client);
+  freecoder::tui::TuiApp app(std::move(backend), "freecoder — " + url);
+  return app.run();
+}
+#endif
+
+int command_tui(const std::string& server_url, const std::string& server_token,
+                const ProviderOptions& options) {
+  using namespace freecoder;
+
+  if (!server_url.empty()) {
+#if defined(FREECODER_HAVE_CURL)
+    return command_tui_remote(server_url, server_token);
+#else
+    std::cerr << "error: this build was compiled without libcurl support\n";
+    return EXIT_FAILURE;
+#endif
+  }
+
+  sdk::ClientOptions client_options;
+  client_options.log_level = core::Log::Level::Warn;
+  if (const char* dir = std::getenv("FREECODER_PLUGIN_DIR"); dir != nullptr) {
+    client_options.plugin_dir = dir;
+  }
+  auto created = sdk::Client::create(client_options);
+  if (!created) {
+    std::cerr << "error: " << created.error().message() << "\n";
+    return EXIT_FAILURE;
+  }
+  auto client = std::move(*created);
+  register_builtin_tools(client->tools());
+  if (auto started = client->start(); !started) {
+    std::cerr << "error: " << started.error().message() << "\n";
+    return EXIT_FAILURE;
+  }
+
+  std::unique_ptr<agent::HttpClient> http;
+  std::shared_ptr<agent::ModelProvider> provider;
+  std::string model_label = "mock";
+#if defined(FREECODER_HAVE_CURL)
+  agent::ProviderSpec spec;
+  bool have_provider = false;
+  if (options.configured()) {
+    spec.provider = options.provider.empty() ? "openai" : options.provider;
+    spec.model = options.model;
+    spec.base_url = options.endpoint;
+    spec.api_key = options.api_key;
+    have_provider = true;
+  } else if (auto from_config = agent::provider_spec_from(client->config()); from_config) {
+    spec = *from_config;
+    have_provider = true;
+  }
+  if (have_provider && !spec.model.empty()) {
+    http = std::make_unique<agent::CurlHttpClient>();
+    auto built =
+        agent::make_provider_with_fallbacks(spec, agent::ModelRegistry::with_defaults(), *http,
+                                            client->bus_ptr(), options.no_fallback ? 0 : 2);
+    if (built) {
+      provider = std::move(*built);
+      model_label = spec.model;
+    }
+  }
+#endif
+
+  auto backend = tui::make_local_backend(*client, provider.get(), model_label);
+  tui::TuiApp app(std::move(backend), "freecoder — local");
+  return app.run();
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -663,6 +740,15 @@ int main(int argc, char** argv) {
   if (first == "serve") {
     try {
       return command_serve(host, port, provider, server_token);
+    } catch (const std::exception& e) {
+      std::cerr << "fatal: " << e.what() << "\n";
+      return EXIT_FAILURE;
+    }
+  }
+
+  if (first == "tui") {
+    try {
+      return command_tui(server_url, server_token, provider);
     } catch (const std::exception& e) {
       std::cerr << "fatal: " << e.what() << "\n";
       return EXIT_FAILURE;

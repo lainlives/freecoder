@@ -152,6 +152,31 @@ target_link_libraries(freecoder_mcp
 target_compile_features(freecoder_mcp PUBLIC cxx_std_23)
 set_target_properties(freecoder_mcp PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+# --- TUI ---------------------------------------------------------------------
+add_library(freecoder_tui STATIC
+  tui/line_editor.cpp
+  tui/render.cpp
+  tui/terminal.cpp
+  tui/app.cpp
+  tui/backends.cpp
+)
+add_library(freecoder::tui ALIAS freecoder_tui)
+
+target_include_directories(freecoder_tui
+  PUBLIC
+    "$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>"
+    "$<INSTALL_INTERFACE:include>"
+)
+target_link_libraries(freecoder_tui
+  PUBLIC freecoder::sdk freecoder::server
+  PRIVATE
+    freecoder::warnings
+    freecoder::sanitizers
+    Threads::Threads
+)
+target_compile_features(freecoder_tui PUBLIC cxx_std_23)
+set_target_properties(freecoder_tui PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 # --- SDK façade --------------------------------------------------------------
 if(FREECODER_BUILD_SDK)
   add_library(freecoder_sdk STATIC
@@ -180,6 +205,7 @@ if(FREECODER_BUILD_CLI)
   add_executable(freecoder cli/main.cpp)
   target_link_libraries(freecoder
     PRIVATE
+      freecoder::tui
       freecoder::sdk
       freecoder::server
       freecoder::agent

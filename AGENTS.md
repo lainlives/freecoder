@@ -74,6 +74,7 @@ The warning policy lives in `cmake/CompilerWarnings.cmake`. CI builds should set
 | Registry/router | `agent/registry.hpp`, `agent/provider.hpp` | model metadata, fallbacks, provider factory |
 | Server          | `server/http.hpp`, `server/api.hpp`, `server/client.hpp` | HTTP server, REST API, client |
 | MCP             | `mcp/transport.hpp`, `mcp/client.hpp`, `mcp/bridge.hpp` | MCP client + tool bridge |
+| TUI             | `tui/app.hpp`, `tui/render.hpp`, `tui/terminal.hpp`, `tui/backends.hpp` | terminal UI (local/remote) |
 | Sessions        | `agent/session.hpp`                | SQLite persistence + event log       |
 | Tools           | `plugin/tool.hpp`                  | `ITool`, `ToolDescriptor`, `ToolContext` |
 | Plugins         | `plugin/plugin.hpp`, `plugin/context.hpp` | `IPlugin`, lifecycle metadata  |
@@ -103,6 +104,5 @@ Conventional Commits: `feat:`, `fix:`, `docs:`, `test:`, `build:`, `refactor:`,
 The multi-phase plan lives in [`docs/PORT_PLAN.md`](docs/PORT_PLAN.md). Phases 0
 (build system, core primitives, plugin API, SDK façade, tests), 1 (async runtime,
 agent loop, session store), 2 (model providers: OpenAI-compatible, Anthropic,
-registry/fallbacks) and 3 (HTTP server + client/server mode + auth + MCP client)
-are complete. Next: the in-process llama.cpp binding and a server IDE/`tui`
-surface.
+registry/fallbacks) and 3 (HTTP server + client/server mode + auth + MCP client +
+TUI) are complete. Next: the in-process llama.cpp binding and a full server IDE.

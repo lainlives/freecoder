@@ -148,6 +148,10 @@ freecoder --server http://127.0.0.1:8787 tools
 freecoder --server http://127.0.0.1:8787 agent "summarize this"
 freecoder --server http://127.0.0.1:8787 events '*'
 
+# Interactive terminal UI (local or against a server)
+freecoder tui
+freecoder --server http://127.0.0.1:8787 tui
+
 # Start the engine (loads plugins, initializes them)
 freecoder --plugin build/out/lib run
 ```
@@ -213,6 +217,7 @@ ctest --test-dir build --output-on-failure
 - [`docs/PROVIDERS.md`](docs/PROVIDERS.md) — model providers (llama-server, OpenRouter)
 - [`docs/SERVER.md`](docs/SERVER.md) — HTTP server and client/server mode
 - [`docs/MCP.md`](docs/MCP.md) — Model Context Protocol servers
+- [`docs/TUI.md`](docs/TUI.md) — interactive terminal UI
 - [`docs/PORT_PLAN.md`](docs/PORT_PLAN.md) — the full multi-phase roadmap
 
 ## Contributing

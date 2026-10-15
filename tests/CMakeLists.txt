@@ -17,10 +17,12 @@ add_executable(freecoder_tests
   server/http_test.cpp
   server/api_test.cpp
   mcp/mcp_test.cpp
+  tui/tui_test.cpp
 )
 
 target_link_libraries(freecoder_tests
   PRIVATE
+    freecoder::tui
     freecoder::sdk
     freecoder::server
     freecoder::mcp

@@ -100,6 +100,8 @@ tested, and everything is reachable from the CLI
       and Streamable HTTP and bridges their tools
 - [x] **3.5 Auth**: constant-time Bearer token auth on the server socket
       (`server.token`, `--token`, or `FREECODER_SERVER_TOKEN`); `/health` exempt
+- [x] **3.6 TUI**: an interactive terminal surface (`freecoder tui`) driving the
+      local engine or a remote server, with streaming output
 
 **Exit criteria met:** a remote client can list and invoke tools, run the agent,
 create sessions, and stream live events against one server, with optional bearer

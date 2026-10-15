@@ -111,6 +111,17 @@ to the client's tools and persists the transcript to a session store.
 - **bridge** — `register_tools` wraps each MCP tool as an `ITool` in the
   registry; the `McpClient` must outlive the registrations.
 
+### `tui` — terminal surface (Phase 3)
+
+- **keys / line_editor / render** — pure, unit-tested logic: escape-sequence
+  decoding, a cursor-aware line editor with history, and a fixed-size frame
+  renderer (`TuiView` → `Frame`).
+- **terminal** — POSIX raw mode, size query, key reads and ANSI drawing
+  (alternate screen buffer, restored on exit).
+- **app / backends** — the input loop with streaming output, backed by either
+  the in-process SDK (`make_local_backend`) or a remote server
+  (`make_remote_backend`).
+
 ## Key invariants
 
 1. **Result over exceptions** on public boundaries.
