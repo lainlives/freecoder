@@ -96,7 +96,7 @@ Locally (no server) the same applies with `--session-db PATH --session ID`. The
 | GET    | `/health`                  | Liveness, version, tool/plugin counts    |
 | GET    | `/v1/tools`                | List registered tools                    |
 | POST   | `/v1/tools/:id/invoke`     | Invoke a tool; body `{"input": {...}}`   |
-| GET    | `/v1/models`               | Known models (registry)                  |
+| GET    | `/v1/models`               | Models (live catalogue or built-in)      |
 | POST   | `/v1/registry/resolve`     | Resolve a model + fallback chain         |
 | POST   | `/v1/agent/run`            | Run the agent; body `{"prompt": "..."}`  |
 | POST   | `/v1/sessions`             | Create a session                         |
@@ -116,6 +116,22 @@ curl -s -XPOST localhost:8787/v1/agent/run \
 
 `/v1/agent/run` returns `{state, steps, session_id, error, transcript}`; `state`
 is one of `done`, `cancelled`, or `failed`.
+
+### Model catalogue
+
+`GET /v1/models` serves the live OpenRouter catalogue when one is configured, and
+otherwise the built-in registry. The server refreshes the catalogue at most once
+every five minutes and keeps serving the last good list across a failed refresh,
+so the endpoint is served from cache after warm-up rather than blocking on the
+network. `POST /v1/registry/resolve` resolves against the same catalogue.
+
+Live listing is on by default for builds with libcurl; disable it with:
+
+```jsonc
+{ "server": { "live_models": false } }
+```
+
+A build without libcurl always serves the built-in registry.
 
 ### Event stream
 

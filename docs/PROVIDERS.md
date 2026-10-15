@@ -122,6 +122,10 @@ Prices are converted from USD-per-token to USD-per-million, and models that
 cannot emit text are filtered out. When `OPENROUTER_API_KEY` is set it is sent as
 a bearer token; the endpoint itself needs no authentication.
 
+A running server exposes the same catalogue at `GET /v1/models`, refreshed at
+most once every five minutes and cached between requests (see
+[SERVER.md](SERVER.md)); disable it with `server.live_models = false`.
+
 When a remote provider fails with a *retryable* error (`Unavailable`, `Timeout`,
 `ResourceExhausted`, `Internal`), `FallbackProvider` retries the request against
 the next same-provider model from the registry's fallback chain and publishes a
