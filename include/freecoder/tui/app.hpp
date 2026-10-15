@@ -5,6 +5,8 @@
 #include <string>
 #include <vector>
 
+#include "freecoder/tui/settings.hpp"
+
 namespace freecoder::tui {
 
 /// The engine a TUI drives. Implemented locally (SDK) and remotely (server).
@@ -19,6 +21,14 @@ class Backend {
   [[nodiscard]] virtual std::string describe() const = 0;
   [[nodiscard]] virtual std::vector<std::string> list_tools() = 0;
   [[nodiscard]] virtual std::vector<std::string> list_models() = 0;
+
+  /// Settings exposed by the options menu (`/config`).
+  [[nodiscard]] virtual std::vector<Setting> settings() = 0;
+
+  /// Apply a setting value. Returns an empty string on success, or a
+  /// human-readable error message.
+  // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+  virtual std::string set_setting(const std::string& key, std::string value) = 0;
 
   /// Run the agent for `prompt`. `on_delta` receives streamed assistant text.
   /// Returns transcript lines to append. Blocking; called on a worker thread.

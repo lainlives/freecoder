@@ -631,35 +631,31 @@ int command_tui(const std::string& server_url, const std::string& server_token,
     return EXIT_FAILURE;
   }
 
-  std::unique_ptr<agent::HttpClient> http;
-  std::shared_ptr<agent::ModelProvider> provider;
-  std::string model_label = "mock";
-#if defined(FREECODER_HAVE_CURL)
-  agent::ProviderSpec spec;
-  bool have_provider = false;
-  if (options.configured()) {
-    spec.provider = options.provider.empty() ? "openai" : options.provider;
-    spec.model = options.model;
-    spec.base_url = options.endpoint;
-    spec.api_key = options.api_key;
-    have_provider = true;
-  } else if (auto from_config = agent::provider_spec_from(client->config()); from_config) {
-    spec = *from_config;
-    have_provider = true;
-  }
-  if (have_provider && !spec.model.empty()) {
-    http = std::make_unique<agent::CurlHttpClient>();
-    auto built =
-        agent::make_provider_with_fallbacks(spec, agent::ModelRegistry::with_defaults(), *http,
-                                            client->bus_ptr(), options.no_fallback ? 0 : 2);
-    if (built) {
-      provider = std::move(*built);
-      model_label = spec.model;
+  // Seed the live config with any CLI provider flags so the options menu (and
+  // the provider the backend builds) reflect them.
+  if (options.configured() || !options.api_key.empty() || !options.model.empty()) {
+    nlohmann::json overlay = {{"model", nlohmann::json::object()}};
+    if (!options.provider.empty()) {
+      overlay["model"]["provider"] = options.provider;
     }
+    if (!options.model.empty()) {
+      overlay["model"]["name"] = options.model;
+    }
+    if (!options.endpoint.empty()) {
+      overlay["model"]["base_url"] = options.endpoint;
+    }
+    if (!options.api_key.empty()) {
+      overlay["model"]["api_key"] = options.api_key;
+    }
+    client->merge_config(overlay);
   }
+
+  std::unique_ptr<agent::HttpClient> http;
+#if defined(FREECODER_HAVE_CURL)
+  http = std::make_unique<agent::CurlHttpClient>();
 #endif
 
-  auto backend = tui::make_local_backend(*client, provider.get(), model_label);
+  auto backend = tui::make_local_backend(*client, http.get(), options.no_fallback ? 0 : 2);
   tui::TuiApp app(std::move(backend), "freecoder — local");
   return app.run();
 }

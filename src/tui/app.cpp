@@ -12,6 +12,7 @@
 #include "freecoder/tui/keys.hpp"
 #include "freecoder/tui/line_editor.hpp"
 #include "freecoder/tui/render.hpp"
+#include "freecoder/tui/settings.hpp"
 #include "freecoder/tui/terminal.hpp"
 
 namespace freecoder::tui {
@@ -21,10 +22,17 @@ struct TuiApp::Impl {
   std::string title;
   Terminal terminal;
   LineEditor editor;
+  LineEditor edit_editor;
 
   std::vector<std::string> transcript;
   std::string streaming;
   std::string status = "ready";
+
+  // Options menu state.
+  std::vector<Setting> settings;
+  std::size_t selected = 0;
+  bool options_open = false;
+  bool editing = false;
 
   std::mutex mutex;
   std::string pending_delta;
@@ -41,12 +49,73 @@ struct TuiApp::Impl {
     view.transcript = transcript;
     view.streaming = streaming;
     view.status = busy.load() ? "running…  (Ctrl-C to quit)"
-                              : "ready  ·  Enter send  ·  /help  ·  Ctrl-C quit";
+                              : "ready  ·  Enter send  ·  /help  ·  Ctrl-O options";
     view.input = editor.text();
     view.cursor = editor.cursor();
     view.busy = busy.load();
+    view.options_open = options_open;
+    view.settings = settings;
+    view.selected = selected;
+    view.editing = editing;
+    view.edit_input = edit_editor.text();
+    view.edit_cursor = edit_editor.cursor();
     const Terminal::Size size = terminal.size();
     terminal.draw(render_frame(view, size.width, size.height));
+  }
+
+  void refresh_settings() {
+    settings = backend->settings();
+    if (settings.empty()) {
+      selected = 0;
+    } else if (selected >= settings.size()) {
+      selected = settings.size() - 1;
+    }
+  }
+
+  void open_options() {
+    refresh_settings();
+    options_open = true;
+    editing = false;
+  }
+
+  void close_options() {
+    options_open = false;
+    editing = false;
+  }
+
+  void activate_selected() {
+    if (settings.empty()) {
+      return;
+    }
+    const Setting& setting = settings.at(selected);
+    if (setting.cycles()) {
+      const std::string next = next_value(setting);
+      if (const std::string error = backend->set_setting(setting.key, next); !error.empty()) {
+        status = "config error: " + error;
+      } else {
+        status = setting.label + " = " + next;
+      }
+      refresh_settings();
+      return;
+    }
+    editing = true;
+    edit_editor.set_text(setting.value);
+  }
+
+  void apply_edit() {
+    if (settings.empty()) {
+      editing = false;
+      return;
+    }
+    const Setting& setting = settings.at(selected);
+    const std::string value = edit_editor.text();
+    if (const std::string error = backend->set_setting(setting.key, value); !error.empty()) {
+      status = "config error: " + error;
+    } else {
+      status = setting.label + " = " + value;
+    }
+    editing = false;
+    refresh_settings();
   }
 
   void submit(std::string line) {
@@ -93,7 +162,7 @@ struct TuiApp::Impl {
     std::string cmd;
     stream >> cmd;
     if (cmd == "/help") {
-      transcript.push_back("commands: /help /tools /models /clear /quit");
+      transcript.push_back("commands: /help /tools /models /config /clear /quit");
     } else if (cmd == "/tools") {
       for (auto& entry : backend->list_tools()) {
         transcript.push_back(entry);
@@ -102,6 +171,8 @@ struct TuiApp::Impl {
       for (auto& entry : backend->list_models()) {
         transcript.push_back(entry);
       }
+    } else if (cmd == "/config" || cmd == "/settings") {
+      open_options();
     } else if (cmd == "/clear") {
       transcript.clear();
     } else if (cmd == "/quit" || cmd == "/exit") {
@@ -127,10 +198,85 @@ struct TuiApp::Impl {
     }
   }
 
+  void handle_options_key(const Key& key) {
+    switch (key.type) {
+      case KeyType::Escape:
+      case KeyType::CtrlO:
+        close_options();
+        return;
+      case KeyType::Up:
+        if (selected > 0) {
+          --selected;
+        }
+        return;
+      case KeyType::Down:
+        if (!settings.empty() && selected + 1 < settings.size()) {
+          ++selected;
+        }
+        return;
+      case KeyType::Enter:
+        activate_selected();
+        return;
+      case KeyType::CtrlC:
+        running.store(false);
+        return;
+      default:
+        return;
+    }
+  }
+
+  void handle_edit_key(const Key& key) {
+    switch (key.type) {
+      case KeyType::Enter:
+        apply_edit();
+        break;
+      case KeyType::Escape:
+        editing = false;
+        break;
+      case KeyType::Char:
+        edit_editor.insert(key.ch);
+        break;
+      case KeyType::Backspace:
+        edit_editor.backspace();
+        break;
+      case KeyType::Delete:
+        edit_editor.delete_forward();
+        break;
+      case KeyType::Left:
+        edit_editor.move_left();
+        break;
+      case KeyType::Right:
+        edit_editor.move_right();
+        break;
+      case KeyType::Home:
+        edit_editor.move_home();
+        break;
+      case KeyType::End:
+        edit_editor.move_end();
+        break;
+      case KeyType::CtrlC:
+        running.store(false);
+        break;
+      default:
+        break;
+    }
+  }
+
   void handle_key(const Key& key) {
+    if (editing) {
+      handle_edit_key(key);
+      return;
+    }
+    if (options_open) {
+      handle_options_key(key);
+      return;
+    }
     switch (key.type) {
       case KeyType::CtrlC:
         running.store(false);
+        break;
+      case KeyType::CtrlO:
+        open_options();
         break;
       case KeyType::CtrlD:
         if (editor.text().empty()) {
@@ -186,7 +332,8 @@ int TuiApp::run() {
   }
 
   impl_->transcript.push_back("freecoder TUI — " + impl_->backend->describe());
-  impl_->transcript.push_back("Type a prompt and press Enter. /help for commands; Ctrl-C quits.");
+  impl_->transcript.push_back(
+      "Type a prompt and press Enter. /help for commands; Ctrl-O for options.");
 
   while (impl_->running.load()) {
     impl_->draw();

@@ -22,6 +22,7 @@ add_executable(freecoder_tests
   server/api_test.cpp
   mcp/mcp_test.cpp
   tui/tui_test.cpp
+  tui/backend_test.cpp
 )
 
 target_link_libraries(freecoder_tests

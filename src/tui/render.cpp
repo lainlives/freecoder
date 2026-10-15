@@ -32,6 +32,25 @@ namespace {
   return line;
 }
 
+constexpr std::size_t kLabelColumn = 22;
+
+/// One row of the options menu.
+[[nodiscard]] std::string setting_line(const Setting& setting, bool selected) {
+  std::string line = selected ? "> " : "  ";
+  line += setting.label;
+  if (line.size() < kLabelColumn) {
+    line.append(kLabelColumn - line.size(), ' ');
+  }
+  if (setting.masked && !setting.value.empty()) {
+    line += "********";
+  } else if (setting.value.empty()) {
+    line += "(unset)";
+  } else {
+    line += setting.value;
+  }
+  return line;
+}
+
 }  // namespace
 
 Frame render_frame(const TuiView& view, int width, int height) {
@@ -40,20 +59,44 @@ Frame render_frame(const TuiView& view, int width, int height) {
   const int content_rows = height - 3;
 
   std::vector<std::string> content;
-  for (const auto& line : view.transcript) {
-    for (auto& wrapped : wrap(line, width)) {
-      content.push_back(std::move(wrapped));
+  if (view.options_open) {
+    if (view.settings.empty()) {
+      content.emplace_back("(no settings)");
+    } else {
+      for (std::size_t i = 0; i < view.settings.size(); ++i) {
+        content.push_back(setting_line(view.settings[i], i == view.selected));
+      }
     }
-  }
-  if (!view.streaming.empty()) {
-    for (auto& wrapped : wrap("assistant: " + view.streaming, width)) {
-      content.push_back(std::move(wrapped));
+  } else {
+    for (const auto& line : view.transcript) {
+      for (auto& wrapped : wrap(line, width)) {
+        content.push_back(std::move(wrapped));
+      }
+    }
+    if (!view.streaming.empty()) {
+      for (auto& wrapped : wrap("assistant: " + view.streaming, width)) {
+        content.push_back(std::move(wrapped));
+      }
     }
   }
 
-  // Show the tail of the transcript (auto-scroll to bottom).
+  // Pick the visible window: the options menu scrolls to keep the selection in
+  // view; the transcript auto-scrolls to the tail.
   std::vector<std::string> visible;
-  if (static_cast<int>(content.size()) > content_rows) {
+  if (view.options_open) {
+    std::size_t start = 0;
+    if (static_cast<int>(content.size()) > content_rows) {
+      const auto rows = static_cast<std::size_t>(content_rows);
+      if (view.selected >= rows) {
+        start = view.selected - rows + 1;
+      }
+      start = std::min(start, content.size() - rows);
+    }
+    for (std::size_t i = start;
+         i < content.size() && static_cast<int>(visible.size()) < content_rows; ++i) {
+      visible.push_back(content[i]);
+    }
+  } else if (static_cast<int>(content.size()) > content_rows) {
     visible.assign(content.end() - content_rows, content.end());
   } else {
     visible = content;
@@ -63,27 +106,48 @@ Frame render_frame(const TuiView& view, int width, int height) {
   }
 
   Frame frame;
-  frame.lines.push_back(pad(view.title + (view.busy ? "  *" : ""), width));
+  std::string title = view.title + (view.busy ? "  *" : "");
+  if (view.options_open) {
+    title += "  [Options]";
+  }
+  frame.lines.push_back(pad(std::move(title), width));
   for (auto& line : visible) {
     frame.lines.push_back(pad(std::move(line), width));
   }
-  frame.lines.push_back(pad(view.status, width));
 
-  // Prompt line with horizontal scrolling so the cursor stays visible.
+  std::string status = view.status;
+  if (view.options_open) {
+    if (view.editing) {
+      status = "editing " + view.settings[view.selected].label + " - Enter apply, Esc cancel";
+    } else if (!view.settings.empty() && view.selected < view.settings.size()) {
+      status = view.settings[view.selected].help;
+    }
+  }
+  frame.lines.push_back(pad(std::move(status), width));
+
+  // Bottom line: the overflow hint when browsing options, otherwise the prompt.
+  if (view.options_open && !view.editing) {
+    frame.lines.push_back(pad("Up/Down select - Enter edit/toggle - Esc close", width));
+    frame.cursor_row = height - 1;
+    frame.cursor_col = 0;
+    return frame;
+  }
+
+  const std::string& text = view.editing ? view.edit_input : view.input;
+  const std::size_t cursor = view.editing ? view.edit_cursor : view.cursor;
   const int avail = width - 2;
   std::size_t offset = 0;
-  if (static_cast<int>(view.input.size()) > avail) {
-    if (view.cursor + 1 > static_cast<std::size_t>(avail)) {
-      offset = view.cursor + 1 - static_cast<std::size_t>(avail);
+  if (static_cast<int>(text.size()) > avail) {
+    if (cursor + 1 > static_cast<std::size_t>(avail)) {
+      offset = cursor + 1 - static_cast<std::size_t>(avail);
     }
-    const std::size_t max_offset = view.input.size() - static_cast<std::size_t>(avail);
-    offset = std::min(offset, max_offset);
+    offset = std::min(offset, text.size() - static_cast<std::size_t>(avail));
   }
-  std::string shown = view.input.substr(offset, static_cast<std::size_t>(avail));
+  std::string shown = text.substr(offset, static_cast<std::size_t>(avail));
   frame.lines.push_back(pad("> " + shown, width));
 
   frame.cursor_row = height - 1;
-  frame.cursor_col = 2 + static_cast<int>(view.cursor - offset);
+  frame.cursor_col = 2 + static_cast<int>(cursor - offset);
   frame.cursor_col = std::clamp(frame.cursor_col, 2, width - 1);
   return frame;
 }

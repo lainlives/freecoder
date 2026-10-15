@@ -1,8 +1,10 @@
 #include "freecoder/tui/backends.hpp"
 
 #include <chrono>
+#include <cstddef>
 #include <memory>
 #include <nlohmann/json.hpp>
+#include <sstream>
 #include <string>
 #include <thread>
 #include <utility>
@@ -10,7 +12,9 @@
 
 #include "freecoder/agent/agent.hpp"
 #include "freecoder/agent/message.hpp"
+#include "freecoder/agent/provider.hpp"
 #include "freecoder/agent/registry.hpp"
+#include "freecoder/agent/transport.hpp"
 #include "freecoder/core/event.hpp"
 #include "freecoder/sdk/client.hpp"
 #include "freecoder/server/client.hpp"
@@ -39,14 +43,215 @@ void append_message(std::vector<std::string>& lines, const agent::Message& messa
   lines.push_back(std::move(line));
 }
 
+// --- Setting helpers ---------------------------------------------------------
+
+/// Render a config value (or the prototype default) as a string.
+[[nodiscard]] std::string read_setting(const core::Config& config, const Setting& prototype) {
+  auto node = config.find(prototype.key);
+  if (!node) {
+    return prototype.value;
+  }
+  if (node->is_string()) {
+    return node->get<std::string>();
+  }
+  if (node->is_boolean()) {
+    return node->get<bool>() ? "true" : "false";
+  }
+  if (node->is_number_integer()) {
+    return std::to_string(node->get<long long>());
+  }
+  if (node->is_number_float()) {
+    std::ostringstream stream;
+    stream << node->get<double>();
+    return stream.str();
+  }
+  return node->dump();
+}
+
+/// The menu's setting prototypes for the local engine.
+[[nodiscard]] std::vector<Setting> local_catalog() {
+  return {
+      Setting{"model.provider",
+              "Provider",
+              "openai",
+              SettingKind::Enum,
+              {"openrouter", "openai", "anthropic", "llama", "llamacpp"},
+              "Model provider backend."},
+      Setting{
+          "model.name", "Model", "", SettingKind::Text, {}, "Model id, e.g. openai/gpt-4o-mini."},
+      Setting{"model.base_url",
+              "Base URL",
+              "",
+              SettingKind::Text,
+              {},
+              "Override the provider endpoint."},
+      Setting{"model.api_key",
+              "API key",
+              "",
+              SettingKind::Text,
+              {},
+              "Bearer token (OPENROUTER_API_KEY).",
+              true},
+      Setting{"model.temperature",
+              "Temperature",
+              "",
+              SettingKind::Decimal,
+              {},
+              "Sampling temperature (0-2; leave unset for the model default)."},
+      Setting{"model.top_p",
+              "Top P",
+              "",
+              SettingKind::Decimal,
+              {},
+              "Nucleus sampling probability (0-1)."},
+      Setting{"model.max_tokens",
+              "Max tokens",
+              "",
+              SettingKind::Integer,
+              {},
+              "Maximum completion tokens per request."},
+      Setting{"model.stream",
+              "Stream",
+              "false",
+              SettingKind::Boolean,
+              {},
+              "Stream responses as they are generated (SSE)."},
+      Setting{"model.timeout_ms",
+              "Timeout (ms)",
+              "120000",
+              SettingKind::Integer,
+              {},
+              "Request timeout in milliseconds."},
+      Setting{"log.level",
+              "Log level",
+              "info",
+              SettingKind::Enum,
+              {"trace", "debug", "info", "warn", "error"},
+              "Engine log verbosity."},
+  };
+}
+
+/// Parse a textual value into JSON according to its setting kind.
+[[nodiscard]] bool parse_typed(SettingKind kind, const std::string& text, json& out,
+                               std::string& error) {
+  switch (kind) {
+    case SettingKind::Text:
+    case SettingKind::Enum:
+      out = text;
+      return true;
+    case SettingKind::Boolean: {
+      std::string lowered = text;
+      for (char& c : lowered) {
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+      }
+      out = lowered == "true" || lowered == "1" || lowered == "on" || lowered == "yes";
+      return true;
+    }
+    case SettingKind::Integer:
+      try {
+        out = std::stoll(text);
+        return true;
+      } catch (const std::exception&) {
+        error = "expected an integer, got '" + text + "'";
+        return false;
+      }
+    case SettingKind::Decimal:
+      try {
+        out = std::stod(text);
+        return true;
+      } catch (const std::exception&) {
+        error = "expected a number, got '" + text + "'";
+        return false;
+      }
+  }
+  return false;
+}
+
+/// Assign `value` at the dotted `path`, creating intermediate objects.
+void set_nested(json& target, const std::string& path, json value) {
+  const auto dot = path.find('.');
+  if (dot == std::string::npos) {
+    target[path] = std::move(value);
+    return;
+  }
+  const std::string head = path.substr(0, dot);
+  const std::string rest = path.substr(dot + 1);
+  if (!target.contains(head) || !target[head].is_object()) {
+    target[head] = json::object();
+  }
+  set_nested(target[head], rest, std::move(value));
+}
+
+/// Build a `Setting` list from a server `/v1/config` document (read-only).
+[[nodiscard]] std::vector<Setting> remote_catalog(const json& config) {
+  const auto text_of = [&](const char* key, const std::string& fallback) {
+    if (!config.contains(key) || config.at(key).is_null()) {
+      return fallback;
+    }
+    return config.at(key).is_string() ? config.at(key).get<std::string>() : config.at(key).dump();
+  };
+  std::vector<Setting> settings;
+  settings.push_back(Setting{"model.provider",
+                             "Provider",
+                             text_of("provider", "openai"),
+                             SettingKind::Text,
+                             {},
+                             "Configured on the server."});
+  settings.push_back(Setting{"model.name",
+                             "Model",
+                             text_of("model", ""),
+                             SettingKind::Text,
+                             {},
+                             "Configured on the server."});
+  settings.push_back(Setting{"model.base_url",
+                             "Base URL",
+                             text_of("base_url", ""),
+                             SettingKind::Text,
+                             {},
+                             "Configured on the server."});
+  settings.push_back(Setting{"model.temperature",
+                             "Temperature",
+                             text_of("temperature", ""),
+                             SettingKind::Text,
+                             {},
+                             "Configured on the server."});
+  settings.push_back(Setting{"model.top_p",
+                             "Top P",
+                             text_of("top_p", ""),
+                             SettingKind::Text,
+                             {},
+                             "Configured on the server."});
+  settings.push_back(Setting{"model.max_tokens",
+                             "Max tokens",
+                             text_of("max_tokens", ""),
+                             SettingKind::Text,
+                             {},
+                             "Configured on the server."});
+  settings.push_back(Setting{"model.stream",
+                             "Stream",
+                             text_of("stream", "false"),
+                             SettingKind::Text,
+                             {},
+                             "Configured on the server."});
+  settings.push_back(Setting{"log.level",
+                             "Log level",
+                             text_of("log_level", ""),
+                             SettingKind::Text,
+                             {},
+                             "Configured on the server."});
+  return settings;
+}
+
 class LocalBackend final : public Backend {
  public:
-  LocalBackend(sdk::Client& client, agent::ModelProvider* provider, std::string model)
-      : client_(client), provider_(provider), model_(std::move(model)) {}
+  LocalBackend(sdk::Client& client, agent::HttpClient* http, std::size_t max_fallbacks)
+      : client_(client), http_(http), max_fallbacks_(max_fallbacks) {
+    rebuild();
+  }
 
   [[nodiscard]] std::string describe() const override {
     if (provider_ == nullptr) {
-      return "local (no model provider configured)";
+      return "local (no model provider configured — open /config to set one)";
     }
     return "local (" + model_ + ")";
   }
@@ -70,11 +275,41 @@ class LocalBackend final : public Backend {
     return lines;
   }
 
+  [[nodiscard]] std::vector<Setting> settings() override {
+    std::vector<Setting> catalog = local_catalog();
+    for (auto& setting : catalog) {
+      setting.value = read_setting(client_.config(), setting);
+    }
+    return catalog;
+  }
+
+  // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+  std::string set_setting(const std::string& key, std::string value) override {
+    const auto catalog = local_catalog();
+    const auto found = std::find_if(catalog.begin(), catalog.end(),
+                                    [&](const Setting& s) { return s.key == key; });
+    if (found == catalog.end()) {
+      return "unknown setting: " + key;
+    }
+    json parsed;
+    std::string error;
+    if (!parse_typed(found->kind, value, parsed, error)) {
+      return error;
+    }
+    json overlay = json::object();
+    set_nested(overlay, key, std::move(parsed));
+    client_.merge_config(overlay);
+    rebuild();
+    // A rebuild failure (e.g. no model chosen yet) is informational; the value
+    // itself was accepted.
+    return {};
+  }
+
   std::vector<std::string> run(const std::string& prompt,
                                const std::function<void(const std::string&)>& on_delta) override {
     std::vector<std::string> lines;
     if (provider_ == nullptr) {
-      lines.push_back("error: no model provider configured (set model.* or --provider)");
+      lines.push_back("error: no model provider configured (open /config to set model.name)");
       return lines;
     }
 
@@ -118,17 +353,43 @@ class LocalBackend final : public Backend {
   }
 
  private:
+  /// Rebuild the model provider from the current configuration.
+  void rebuild() {
+    provider_.reset();
+    model_.clear();
+    last_error_.clear();
+    if (http_ == nullptr) {
+      last_error_ = "no HTTP transport available in this build";
+      return;
+    }
+    auto spec = agent::provider_spec_from(client_.config());
+    if (!spec) {
+      last_error_ = spec.error().message();
+      return;
+    }
+    auto built = agent::make_provider_with_fallbacks(*spec, agent::ModelRegistry::with_defaults(),
+                                                     *http_, client_.bus_ptr(), max_fallbacks_);
+    if (!built) {
+      last_error_ = built.error().message();
+      return;
+    }
+    provider_ = *built;
+    model_ = spec->model;
+  }
+
   sdk::Client& client_;
-  agent::ModelProvider* provider_;
+  agent::HttpClient* http_;
+  std::size_t max_fallbacks_;
+  std::shared_ptr<agent::ModelProvider> provider_;
   std::string model_;
+  std::string last_error_;
   std::string session_id_;
   std::size_t shown_ = 0;
 };
 
 class RemoteBackend final : public Backend {
  public:
-  RemoteBackend(server::Client& client, std::string model)
-      : client_(client), model_(std::move(model)) {}
+  explicit RemoteBackend(server::Client& client) : client_(client) {}
 
   [[nodiscard]] std::string describe() const override {
     return "remote (" + client_.base_url() + ")";
@@ -161,9 +422,27 @@ class RemoteBackend final : public Backend {
     return lines;
   }
 
+  [[nodiscard]] std::vector<Setting> settings() override {
+    auto config = client_.get_config();
+    if (!config) {
+      return {Setting{"",
+                      "unavailable",
+                      config.error().message(),
+                      SettingKind::Text,
+                      {},
+                      "Server configuration could not be read."}};
+    }
+    return remote_catalog(*config);
+  }
+
+  // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
+  std::string set_setting(const std::string& key, std::string value) override {
+    (void)value;
+    return "remote settings are read-only; change '" + key + "' on the server";
+  }
+
   std::vector<std::string> run(const std::string& prompt,
                                const std::function<void(const std::string&)>& on_delta) override {
-    // Stream deltas from the server's event feed while the run is in flight.
     core::CancellationSource stop;
     std::thread delta_thread([&] {
       auto status = client_.subscribe_events(
@@ -229,13 +508,13 @@ class RemoteBackend final : public Backend {
 
 }  // namespace
 
-std::unique_ptr<Backend> make_local_backend(sdk::Client& client, agent::ModelProvider* provider,
-                                            std::string model) {
-  return std::make_unique<LocalBackend>(client, provider, std::move(model));
+std::unique_ptr<Backend> make_local_backend(sdk::Client& client, agent::HttpClient* http,
+                                            std::size_t max_fallbacks) {
+  return std::make_unique<LocalBackend>(client, http, max_fallbacks);
 }
 
 std::unique_ptr<Backend> make_remote_backend(server::Client& client) {
-  return std::make_unique<RemoteBackend>(client, std::string{});
+  return std::make_unique<RemoteBackend>(client);
 }
 
 }  // namespace freecoder::tui

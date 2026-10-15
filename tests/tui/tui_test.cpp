@@ -169,5 +169,49 @@ TEST(TuiRender, CursorColumnClampsForLongInput) {
   EXPECT_LE(frame.cursor_col, 7);
 }
 
+// --- Options overlay ---------------------------------------------------------
+
+TEST(TuiSettings, NextValueCycles) {
+  Setting boolean_setting{"x", "B", "true", SettingKind::Boolean, {}, {}};
+  EXPECT_EQ(next_value(boolean_setting), "false");
+  boolean_setting.value = "false";
+  EXPECT_EQ(next_value(boolean_setting), "true");
+
+  Setting enum_setting{"x", "E", "b", SettingKind::Enum, {"a", "b", "c"}, {}};
+  EXPECT_EQ(next_value(enum_setting), "c");
+  enum_setting.value = "c";
+  EXPECT_EQ(next_value(enum_setting), "a");
+
+  Setting text_setting{"x", "T", "keep", SettingKind::Text, {}, {}};
+  EXPECT_EQ(next_value(text_setting), "keep");
+}
+
+TEST(TuiRender, OptionsOverlayListsSettings) {
+  TuiView view;
+  view.title = "t";
+  view.options_open = true;
+  view.settings = {
+      Setting{"model.temperature", "Temperature", "0.7", SettingKind::Decimal, {}, "set temp"}};
+  view.selected = 0;
+  const Frame frame = render_frame(view, 40, 6);
+  EXPECT_NE(frame.lines[0].find("[Options]"), std::string::npos);
+  EXPECT_NE(frame.lines[1].find("Temperature"), std::string::npos);
+  EXPECT_NE(frame.lines[1].find("0.7"), std::string::npos);
+  // The status bar shows the selected setting's help.
+  EXPECT_NE(frame.lines[4].find("set temp"), std::string::npos);
+}
+
+TEST(TuiRender, OptionsOverlayMasksSecrets) {
+  TuiView view;
+  view.title = "t";
+  view.options_open = true;
+  view.settings = {
+      Setting{"model.api_key", "API key", "sk-secret", SettingKind::Text, {}, "token", true}};
+
+  const Frame frame = render_frame(view, 40, 5);
+  EXPECT_EQ(frame.lines[1].find("sk-secret"), std::string::npos);
+  EXPECT_NE(frame.lines[1].find("****"), std::string::npos);
+}
+
 }  // namespace
 }  // namespace freecoder::tui
