@@ -105,6 +105,23 @@ with capability and indicative pricing metadata. List it with:
 freecoder models
 ```
 
+### Live OpenRouter catalogue
+
+`--live` pulls the current catalogue straight from OpenRouter's public
+`GET https://openrouter.ai/api/v1/models` endpoint and prints it instead of the
+built-in list:
+
+```bash
+freecoder models --live
+```
+
+This is **opt-in** rather than done at start-up: the request adds network
+latency, so it is deliberately confined to the `models` command (and uses a
+short timeout, falling back to the built-in registry with a warning on failure).
+Prices are converted from USD-per-token to USD-per-million, and models that
+cannot emit text are filtered out. When `OPENROUTER_API_KEY` is set it is sent as
+a bearer token; the endpoint itself needs no authentication.
+
 When a remote provider fails with a *retryable* error (`Unavailable`, `Timeout`,
 `ResourceExhausted`, `Internal`), `FallbackProvider` retries the request against
 the next same-provider model from the registry's fallback chain and publishes a
