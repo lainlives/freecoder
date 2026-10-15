@@ -147,6 +147,94 @@ core::Result<std::vector<ModelInfo>> fetch_openrouter_models(HttpClient& http,
   return parse_openrouter_models(response->body);
 }
 
+core::Result<std::vector<std::string>> parse_model_ids(std::string_view body) {
+  nlohmann::json doc;
+  try {
+    doc = nlohmann::json::parse(body);
+  } catch (const nlohmann::json::parse_error& e) {
+    return core::fail(core::ErrorCode::InvalidArgument,
+                      "invalid model list response: " + std::string(e.what()));
+  }
+  const nlohmann::json* array = nullptr;
+  if (doc.is_object() && doc.contains("data") && doc.at("data").is_array()) {
+    array = &doc.at("data");
+  } else if (doc.is_object() && doc.contains("models") && doc.at("models").is_array()) {
+    array = &doc.at("models");
+  } else {
+    return core::fail(core::ErrorCode::InvalidArgument,
+                      "model list response has no 'data' or 'models' array");
+  }
+
+  std::vector<std::string> ids;
+  ids.reserve(array->size());
+  for (const auto& entry : *array) {
+    if (entry.is_string()) {
+      ids.push_back(entry.get<std::string>());
+    } else if (entry.is_object() && entry.contains("id") && entry.at("id").is_string()) {
+      ids.push_back(entry.at("id").get<std::string>());
+    }
+  }
+  return ids;
+}
+
+core::Result<std::vector<std::string>> fetch_provider_models(HttpClient& http,
+                                                             const ProviderSpec& spec,
+                                                             std::chrono::milliseconds timeout) {
+  const std::string& provider = spec.provider;
+  if (provider == "openrouter" || provider == "open-router") {
+    auto models = fetch_openrouter_models(http, spec.api_key, timeout);
+    if (!models) {
+      return std::unexpected(models.error());
+    }
+    std::vector<std::string> ids;
+    ids.reserve(models->size());
+    for (const auto& model : *models) {
+      ids.push_back(model.id);
+    }
+    return ids;
+  }
+
+  std::string base;
+  HttpRequest request;
+  request.method = "GET";
+  request.connect_timeout = timeout;
+  request.timeout = timeout;
+  request.headers.push_back({"Accept", "application/json"});
+
+  if (provider == "anthropic") {
+    base = spec.base_url.empty() ? "https://api.anthropic.com" : spec.base_url;
+    if (constexpr std::string_view kSuffix = "/v1";
+        base.size() >= kSuffix.size() && base.ends_with(kSuffix)) {
+      base.resize(base.size() - kSuffix.size());
+    }
+    request.url = base + "/v1/models";
+    request.headers.push_back({"anthropic-version", "2023-06-01"});
+    if (!spec.api_key.empty()) {
+      request.headers.push_back({"x-api-key", spec.api_key});
+    }
+  } else {
+    base = spec.base_url.empty() ? "http://127.0.0.1:8080/v1" : spec.base_url;
+    request.url = base + "/models";
+    if (!spec.api_key.empty()) {
+      request.headers.push_back({"Authorization", "Bearer " + spec.api_key});
+    }
+  }
+
+  auto response = http.perform(request);
+  if (!response) {
+    return std::unexpected(response.error());
+  }
+  if (!response->transport_ok()) {
+    return core::fail(core::ErrorCode::Unavailable,
+                      "model list request failed: " + response->error);
+  }
+  if (response->status < 200 || response->status >= 300) {
+    return core::fail(core::ErrorCode::Unavailable,
+                      "model list returned HTTP " + std::to_string(response->status));
+  }
+  return parse_model_ids(response->body);
+}
+
 ModelCatalogue& ModelCatalogue::configure(HttpClient* http, std::chrono::milliseconds ttl,
                                           std::chrono::milliseconds timeout, std::string api_key) {
   std::lock_guard lock(mutex_);

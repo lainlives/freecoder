@@ -6,6 +6,7 @@
 #include <string_view>
 #include <vector>
 
+#include "freecoder/agent/provider.hpp"
 #include "freecoder/agent/registry.hpp"
 #include "freecoder/agent/transport.hpp"
 #include "freecoder/core/result.hpp"
@@ -34,6 +35,22 @@ inline constexpr std::string_view kOpenRouterModelsUrl = "https://openrouter.ai/
 [[nodiscard]] core::Result<std::vector<ModelInfo>> fetch_openrouter_models(
     HttpClient& http, std::string_view api_key = {},
     std::chrono::milliseconds timeout = std::chrono::milliseconds{8000});
+
+/// Parse a `{ "data": [ {"id": ...} ] }` (OpenAI/Anthropic) or
+/// `{ "models": [ {"id": ...} ] }` (freecoder server) body into ids.
+[[nodiscard]] core::Result<std::vector<std::string>> parse_model_ids(std::string_view body);
+
+/// Fetch the selectable model ids from the source selected by `spec.provider`:
+///   * `openrouter` — the OpenRouter catalogue (`GET /api/v1/models`)
+///   * `anthropic`  — the Anthropic Models API (`GET /v1/models`)
+///   * otherwise    — the OpenAI-compatible `<base_url>/models`
+///
+/// `spec.base_url` may be empty to use the provider default, and
+/// `spec.api_key` is attached as a bearer token (or `x-api-key` for Anthropic)
+/// when non-empty.
+[[nodiscard]] core::Result<std::vector<std::string>> fetch_provider_models(
+    HttpClient& http, const ProviderSpec& spec,
+    std::chrono::milliseconds timeout = std::chrono::milliseconds{5000});
 
 /// A caching wrapper around the live OpenRouter catalogue.
 ///

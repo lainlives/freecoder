@@ -6,6 +6,7 @@
 #include <nlohmann/json.hpp>
 #include <string>
 
+#include "freecoder/agent/provider.hpp"
 #include "freecoder/agent/transport.hpp"
 #include "mock_transport.hpp"
 
@@ -102,6 +103,71 @@ TEST(ModelCatalog, FetchReportsHttpError) {
   auto models = fetch_openrouter_models(http);
   ASSERT_FALSE(models.has_value());
   EXPECT_EQ(models.error().code(), core::ErrorCode::Unavailable);
+}
+
+TEST(ModelCatalog, ParseModelIdsAcceptsDataAndModels) {
+  auto data = parse_model_ids(R"({"data":[{"id":"m1"},{"id":"m2"}]})");
+  ASSERT_TRUE(data.has_value());
+  EXPECT_EQ(data->size(), 2U);
+  EXPECT_EQ(data->front(), "m1");
+
+  auto models = parse_model_ids(R"({"models":[{"id":"x"}]})");
+  ASSERT_TRUE(models.has_value());
+  EXPECT_EQ(models->front(), "x");
+
+  EXPECT_FALSE(parse_model_ids("not json").has_value());
+  EXPECT_FALSE(parse_model_ids(R"({"unexpected":[]})").has_value());
+}
+
+TEST(ModelCatalog, FetchProviderModelsRoutesOpenAiCompatible) {
+  test::MockHttpClient http;
+  http.response.status = 200;
+  http.response.body = R"({"data":[{"id":"gpt-4o"},{"id":"gpt-4o-mini"}]})";
+
+  const ProviderSpec spec{
+      .provider = "openai", .model = {}, .base_url = "https://api.openai.com/v1", .api_key = "k"};
+  auto ids = fetch_provider_models(http, spec);
+  ASSERT_TRUE(ids.has_value()) << ids.error().message();
+  EXPECT_EQ(ids->size(), 2U);
+  EXPECT_EQ(http.last_request.url, "https://api.openai.com/v1/models");
+
+  bool has_auth = false;
+  for (const auto& header : http.last_request.headers) {
+    if (header.name == "Authorization" && header.value == "Bearer k") {
+      has_auth = true;
+    }
+  }
+  EXPECT_TRUE(has_auth);
+}
+
+TEST(ModelCatalog, FetchProviderModelsRoutesOpenRouter) {
+  test::MockHttpClient http;
+  http.response.status = 200;
+  http.response.body = sample_catalogue().dump();
+
+  auto ids = fetch_provider_models(http, ProviderSpec{.provider = "openrouter"});
+  ASSERT_TRUE(ids.has_value()) << ids.error().message();
+  ASSERT_EQ(ids->size(), 1U);
+  EXPECT_EQ(ids->front(), "openai/gpt-4o-mini");
+  EXPECT_EQ(http.last_request.url, std::string(kOpenRouterModelsUrl));
+}
+
+TEST(ModelCatalog, FetchProviderModelsRoutesAnthropic) {
+  test::MockHttpClient http;
+  http.response.status = 200;
+  http.response.body = R"({"data":[{"id":"claude-3-5-sonnet-latest"}]})";
+
+  auto ids = fetch_provider_models(http, ProviderSpec{.provider = "anthropic", .api_key = "ak"});
+  ASSERT_TRUE(ids.has_value()) << ids.error().message();
+  ASSERT_EQ(ids->size(), 1U);
+  EXPECT_EQ(http.last_request.url, "https://api.anthropic.com/v1/models");
+  bool has_key = false;
+  for (const auto& header : http.last_request.headers) {
+    if (header.name == "x-api-key" && header.value == "ak") {
+      has_key = true;
+    }
+  }
+  EXPECT_TRUE(has_key);
 }
 
 TEST(ModelCatalog, ReadsKeyFromEnvironment) {
