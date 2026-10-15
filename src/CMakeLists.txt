@@ -1,0 +1,112 @@
+# ---------------------------------------------------------------------------
+# freecoder core libraries and tools
+# ---------------------------------------------------------------------------
+
+# --- Core: errors, events, config, logging ----------------------------------
+add_library(freecoder_core STATIC
+  core/error.cpp
+  core/event_bus.cpp
+  core/log.cpp
+  core/config.cpp
+)
+add_library(freecoder::core ALIAS freecoder_core)
+
+target_include_directories(freecoder_core
+  PUBLIC
+    "$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>"
+    "$<BUILD_INTERFACE:${PROJECT_BINARY_DIR}/generated>"
+    "$<INSTALL_INTERFACE:include>"
+)
+
+target_link_libraries(freecoder_core
+  PUBLIC
+    nlohmann_json::nlohmann_json
+    fmt::fmt
+    Threads::Threads
+  PRIVATE
+    freecoder::warnings
+    freecoder::sanitizers
+)
+
+if(spdlog_FOUND)
+  target_link_libraries(freecoder_core PUBLIC spdlog::spdlog)
+  target_compile_definitions(freecoder_core PUBLIC FREECODER_HAVE_SPDLOG=1)
+endif()
+
+if(OpenSSL_FOUND)
+  target_link_libraries(freecoder_core PUBLIC OpenSSL::Crypto)
+  target_compile_definitions(freecoder_core PUBLIC FREECODER_HAVE_CRYPTO=1)
+endif()
+
+if(CURL_FOUND)
+  target_link_libraries(freecoder_core PUBLIC CURL::libcurl)
+  target_compile_definitions(freecoder_core PUBLIC FREECODER_HAVE_CURL=1)
+endif()
+
+if(SQLite3_FOUND)
+  target_link_libraries(freecoder_core PUBLIC SQLite3::SQLite3)
+  target_compile_definitions(freecoder_core PUBLIC FREECODER_HAVE_SQLITE=1)
+endif()
+
+target_compile_features(freecoder_core PUBLIC cxx_std_23)
+set_target_properties(freecoder_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# --- Plugin runtime ----------------------------------------------------------
+add_library(freecoder_plugin STATIC
+  plugin/tool.cpp
+  plugin/registry.cpp
+  plugin/manager.cpp
+)
+add_library(freecoder::plugin ALIAS freecoder_plugin)
+
+target_include_directories(freecoder_plugin
+  PUBLIC
+    "$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>"
+    "$<INSTALL_INTERFACE:include>"
+)
+target_link_libraries(freecoder_plugin
+  PUBLIC freecoder::core
+  PRIVATE
+    freecoder::warnings
+    freecoder::sanitizers
+    ${CMAKE_DL_LIBS}
+)
+target_compile_features(freecoder_plugin PUBLIC cxx_std_23)
+set_target_properties(freecoder_plugin PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# --- SDK façade --------------------------------------------------------------
+if(FREECODER_BUILD_SDK)
+  add_library(freecoder_sdk STATIC
+    sdk/client.cpp
+  )
+  add_library(freecoder::sdk ALIAS freecoder_sdk)
+
+  target_include_directories(freecoder_sdk
+    PUBLIC
+      "$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>"
+      "$<BUILD_INTERFACE:${PROJECT_BINARY_DIR}/generated>"
+      "$<INSTALL_INTERFACE:include>"
+  )
+  target_link_libraries(freecoder_sdk
+    PUBLIC freecoder::plugin
+    PRIVATE
+      freecoder::warnings
+      freecoder::sanitizers
+  )
+  target_compile_features(freecoder_sdk PUBLIC cxx_std_23)
+  set_target_properties(freecoder_sdk PROPERTIES POSITION_INDEPENDENT_CODE ON)
+endif()
+
+# --- CLI ---------------------------------------------------------------------
+if(FREECODER_BUILD_CLI)
+  add_executable(freecoder cli/main.cpp)
+  target_link_libraries(freecoder
+    PRIVATE
+      freecoder::sdk
+      freecoder::plugin
+      freecoder::core
+      freecoder::warnings
+      freecoder::sanitizers
+  )
+  target_compile_features(freecoder PRIVATE cxx_std_23)
+endif()

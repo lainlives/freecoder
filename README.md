@@ -1,0 +1,185 @@
+# freecoder
+
+**A C++ agent runtime and plugin platform.**
+
+`freecoder` is an independent, from-scratch C++ reimplementation of the ideas
+behind the [opencode](https://github.com/anomalyco/opencode) AI coding agent: a
+small, extensible core that discovers tools, loads plugins, and coordinates
+agent work over an event bus.
+
+> **Not affiliated with opencode.** `freecoder` is a separate project built for
+> the C++ ecosystem. It shares no code, branding, or governance with the
+> opencode project, and it uses its own name specifically to avoid confusion.
+
+---
+
+## Why another agent runtime?
+
+The original agent tooling ecosystem is overwhelmingly JavaScript/TypeScript.
+`freecoder` exists to provide a **native, embeddable, memory-safe** runtime for
+teams that want:
+
+- A **C++ core** with deterministic resource management (RAII, no GC pauses).
+- A **stable plugin ABI** so tools can be shipped as independent shared
+  libraries and loaded/sandboxed at runtime.
+- **Language SDKs** (Python/Go/Rust) layered on one canonical client object.
+- **Performance** suitable for long-running, high-concurrency agent workloads.
+
+## Status
+
+**Early framework (v0.1.0).** Phase 0 of the [port plan](docs/PORT_PLAN.md) is
+complete: the build system, core primitives, plugin API, SDK façade, example
+plugin, and a passing test suite are in place. The engine is a working skeleton,
+not yet a full agent.
+
+## Layout
+
+```
+include/freecoder/       Public headers (the stable API surface)
+  core/                  error, result, event, event_bus, config, log
+  plugin/                tool, plugin, registry, manager, abi.h
+  sdk/                   client (high-level embedding surface)
+src/                     Implementations + CLI
+  core/ plugin/ sdk/ cli/
+plugins/echo/            Example dynamically loadable plugin
+tests/                   GoogleTest unit tests
+cmake/                   Build modules (options, warnings, sanitizers, deps)
+docs/                    Architecture, plugin guide, port plan
+scripts/                 build.sh, test.sh, format.sh
+```
+
+## Building
+
+### Requirements
+
+- CMake **3.20+**
+- A C++23 compiler (tested with GCC 16 / Clang 22)
+- Ninja (recommended)
+- Libraries: `nlohmann_json`, `fmt`, `spdlog`, `GTest` (required);
+  `OpenSSL`, `libcurl`, `SQLite3` (optional, auto-detected)
+
+```bash
+# Configure + build the default Debug preset
+scripts/build.sh
+
+# or explicitly
+cmake --preset debug
+cmake --build build --parallel
+```
+
+Binaries land in `build/out/bin`, libraries in `build/out/lib`.
+
+### Presets
+
+| Preset    | Build type | Notes                       |
+| --------- | ---------- | --------------------------- |
+| `debug`   | Debug      | Tests enabled (default)     |
+| `release` | Release    | Link-time optimization      |
+| `asan`    | Debug      | AddressSanitizer + UBSan    |
+
+```bash
+cmake --preset release && cmake --build build/release
+cmake --preset asan    && ctest --test-dir build/asan --output-on-failure
+```
+
+### Optional build flags
+
+Configure with `-D<OPTION>=ON|OFF`:
+
+| Option                        | Default | Purpose                        |
+| ----------------------------- | ------- | ------------------------------ |
+| `FREECODER_BUILD_TESTS`       | ON      | Build the test suite           |
+| `FREECODER_BUILD_CLI`         | ON      | Build the `freecoder` CLI      |
+| `FREECODER_BUILD_PLUGINS`     | ON      | Build example plugins          |
+| `FREECODER_WARNINGS_AS_ERRORS`| OFF     | Promote warnings to errors     |
+| `FREECODER_ENABLE_ASAN`       | OFF     | AddressSanitizer               |
+| `FREECODER_ENABLE_UBSAN`      | OFF     | UndefinedBehaviorSanitizer     |
+| `FREECODER_ENABLE_LTO`        | OFF     | Link-time optimization         |
+
+## Usage
+
+```bash
+# Show version
+freecoder --version
+
+# List registered tools
+freecoder tools
+
+# Load the example plugin and list its tools too
+freecoder --plugin build/out/lib tools
+
+# Invoke a tool
+freecoder --plugin build/out/lib call echo.reverse '{"text":"freecoder"}'
+# -> { "text": "redoceerf" }
+
+# Start the engine (loads plugins, initializes them)
+freecoder --plugin build/out/lib run
+```
+
+## Configuration
+
+Configuration is layered; later sources win:
+
+1. Built-in defaults
+2. Project file: `<root>/freecoder.json[c]`
+3. User file: `~/.config/freecoder/config.json[c]`
+4. Environment: `FREECODER__SECTION__KEY=value`
+
+```jsonc
+// freecoder.jsonc
+{
+  "server": { "host": "127.0.0.1", "port": 8080 },
+  "plugins": { "directory": "./plugins" }
+}
+```
+
+```bash
+export FREECODER__SERVER__PORT=9090   # overrides the file value
+```
+
+## Embedding (SDK)
+
+```cpp
+#include "freecoder/sdk/client.hpp"
+
+auto client = freecoder::sdk::Client::create({
+    .project_root = std::filesystem::current_path(),
+    .plugin_dir = "build/out/lib",
+});
+if (!client) { /* handle error */ }
+
+(*client)->start();
+
+auto result = (*client)->call_tool("echo.reverse", {{"text", "hi"}});
+if (result) {
+  std::cout << result->output.dump() << "\n";
+}
+```
+
+## Writing a plugin
+
+A dynamic plugin exports a single C ABI symbol, `freecoder_plugin_entry`, and
+implements `freecoder::plugin::IPlugin`. See
+[`plugins/echo/echo_plugin.cpp`](plugins/echo/echo_plugin.cpp) for a complete
+example and [`docs/PLUGIN_API.md`](docs/PLUGIN_API.md) for the guide.
+
+## Testing
+
+```bash
+scripts/test.sh          # build + run unit tests
+ctest --test-dir build --output-on-failure
+```
+
+## Documentation
+
+- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — how the pieces fit together
+- [`docs/PLUGIN_API.md`](docs/PLUGIN_API.md) — plugin + tool authoring guide
+- [`docs/PORT_PLAN.md`](docs/PORT_PLAN.md) — the full multi-phase roadmap
+
+## Contributing
+
+See [`AGENTS.md`](AGENTS.md) for build/test/lint commands and code conventions.
+
+## License
+
+[MIT](LICENSE) © 2026 freecoder contributors.

@@ -1,0 +1,79 @@
+# Architecture
+
+`freecoder` is layered so that the engine core stays independent of transport
+and UI, and so third parties can extend it through a narrow, stable interface.
+
+```
+            ┌─────────────────────────────────────────────┐
+            │                  SDK (sdk/)                 │
+            │   Client — wires config + bus + registry     │
+            │           + plugin manager                   │
+            └───────────────┬─────────────────────────────┘
+                            │ owns
+      ┌─────────────────────┼───────────────────────────┐
+      │                     │                           │
+┌─────▼─────┐       ┌───────▼───────┐          ┌────────▼────────┐
+│  Config   │       │   EventBus    │          │  ToolRegistry   │
+│ (core/)   │       │   (core/)     │          │   (plugin/)     │
+└───────────┘       └───────┬───────┘          └────────▲────────┘
+                            │ publish/subscribe          │ register
+                    ┌───────▼────────────────────────────┴──────┐
+                    │            PluginManager (plugin/)          │
+                    │  static plugins + dlopen'd shared modules   │
+                    └─────────────────────────────────────────────┘
+```
+
+## Layers
+
+### `core` — primitives
+
+- **error / result** — `ErrorCode`, `Error`, and `Result<T>` (aliased to
+  `std::expected<T, Error>`). All fallible API boundaries return these rather
+  than throwing.
+- **event / event_bus** — a thread-safe, topic-based pub/sub bus with RAII
+  subscriptions and wildcard matching (`session.*`, `*`). Handlers run on the
+  publisher's thread; the bus releases its lock before invoking handlers so
+  handlers may publish or subscribe re-entrantly.
+- **config** — layered configuration merged from defaults, project and user
+  JSON/JSONC files, and `FREECODER__…` environment variables. Access is typed
+  through dotted paths (`server.port`).
+- **log** — a thin facade over spdlog so the backend can be swapped without
+  touching call sites.
+
+### `plugin` — extension surface
+
+- **tool** — `ITool` is the polymorphic unit of work. `ToolDescriptor` describes
+  it (id, schemas, capabilities) and `ToolContext` supplies ambient services at
+  invocation time. `make_tool()` adapts a `std::function` into an `ITool`.
+- **registry** — a thread-safe `ToolRegistry` keyed by tool id.
+- **plugin / context** — `IPlugin` with `initialize(PluginContext&)` /
+  `shutdown()`. `PluginContext` hands a plugin the registry, bus, and config.
+- **manager** — discovers plugins, resolves dependency order (topological sort
+  with cycle detection), initializes them, and tears them down in reverse. It
+  tracks which tools each plugin registered and removes them **before**
+  `dlclose`, because a tool object's destructor lives in the plugin image.
+- **abi.h** — the C ABI for dynamic plugins. A module exports one symbol,
+  `freecoder_plugin_entry`, returning a descriptor table gated by
+  `FREECODER_PLUGIN_ABI_VERSION`.
+
+### `sdk` — embedding surface
+
+`Client` owns the config, event bus, tool registry and plugin manager, and
+exposes a small stable API: `create`, `start`, `stop`, `call_tool`, plus
+accessors. It is non-copyable and non-movable so that the plugin manager's
+references remain valid for its lifetime.
+
+## Key invariants
+
+1. **Result over exceptions** on public boundaries.
+2. **Tool lifetime ⊆ plugin library lifetime.** `PluginManager::shutdown_all`
+   removes a plugin's tools before unloading its library.
+3. **Handler re-entrancy.** `EventBus::publish` never holds its lock while
+   invoking user handlers.
+4. **Layered config precedence** is documented and tested.
+
+## What is not here yet
+
+The runtime is a skeleton. The agent loop, session store, model/provider
+abstraction, MCP integration, and network transports are future phases — see
+[`PORT_PLAN.md`](PORT_PLAN.md).
