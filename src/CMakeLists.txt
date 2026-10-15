@@ -89,6 +89,7 @@ add_library(freecoder_agent STATIC
   agent/registry.cpp
   agent/provider.cpp
   agent/llama_cpp.cpp
+  agent/model_catalog.cpp
 )
 add_library(freecoder::agent ALIAS freecoder_agent)
 

@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "freecoder/agent/llama_cpp.hpp"
+#include "freecoder/agent/model_catalog.hpp"
 #include "freecoder/agent/openai_compat.hpp"
 #include "freecoder/agent/provider.hpp"
 #include "freecoder/agent/registry.hpp"
@@ -47,7 +48,7 @@ void print_usage(std::ostream& out) {
       << "Commands:\n"
       << "  info                 Show version, config sources and tool count\n"
       << "  tools                List registered tools\n"
-      << "  models               List known models from the registry\n"
+      << "  models [--live]      List models (--live pulls the OpenRouter catalogue)\n"
       << "  call <id> [json]     Invoke a tool with a JSON input object\n"
       << "  agent <prompt>       Run the agent loop (mock model by default)\n"
       << "  events [topic]       Stream live events (server mode)\n"
@@ -66,6 +67,7 @@ void print_usage(std::ostream& out) {
       << "  --api-key KEY        API key (or OPENROUTER_API_KEY / ANTHROPIC_API_KEY)\n"
       << "  --model NAME         Model name (or GGUF path for --provider llamacpp)\n"
       << "  --no-fallback        Disable automatic model fallbacks\n"
+      << "  --live               Fetch the live OpenRouter model list (models command)\n"
       << "  --session ID         Continue an existing session (multi-turn)\n"
       << "  --session-db PATH    SQLite file for persistent sessions\n";
 }
@@ -119,11 +121,37 @@ int command_info(freecoder::sdk::Client& client) {
   return EXIT_SUCCESS;
 }
 
-int command_models() {
+int command_models(bool live) {
   using namespace freecoder::agent;
-  const ModelRegistry registry = ModelRegistry::with_defaults();
+  ModelRegistry registry = ModelRegistry::with_defaults();
+
+  if (live) {
+#if defined(FREECODER_HAVE_CURL)
+    if (curl_available()) {
+      CurlHttpClient http;
+      auto fetched = fetch_openrouter_models(http, openrouter_api_key_from_env());
+      if (fetched) {
+        registry = ModelRegistry{};
+        for (auto& model : *fetched) {
+          registry.add(std::move(model));
+        }
+      } else {
+        std::cerr << "warning: live model list unavailable (" << fetched.error().message()
+                  << "); showing the built-in registry\n";
+      }
+    } else {
+      std::cerr << "warning: libcurl is not available; showing the built-in registry\n";
+    }
+#else
+    std::cerr << "warning: this build has no libcurl support; showing the built-in registry\n";
+#endif
+  }
+
   for (const auto& model : registry.list()) {
     std::cout << model.id << "  [" << model.provider << "]";
+    if (!model.display_name.empty() && model.display_name != model.id) {
+      std::cout << "  " << model.display_name;
+    }
     if (model.context_window > 0) {
       std::cout << "  ctx=" << model.context_window;
     }
@@ -630,6 +658,7 @@ int main(int argc, char** argv) {
   std::string session_id;
   std::string host = "127.0.0.1";
   std::uint16_t port = 8787;
+  bool live_models = false;
 
   // Options may appear before or after the command; collect positionals.
   std::vector<std::string> positionals;
@@ -688,6 +717,10 @@ int main(int argc, char** argv) {
       provider.no_fallback = true;
       continue;
     }
+    if (arg == "--live") {
+      live_models = true;
+      continue;
+    }
     positionals.push_back(arg);
   }
   if (server_token.empty()) {
@@ -714,23 +747,27 @@ int main(int argc, char** argv) {
     }
   }
   if (provider.api_key.empty()) {
-    const char* key = nullptr;
+    std::string key;
     if (provider.provider == "openrouter") {
-      key = std::getenv("OPENROUTER_API_KEY");
+      key = freecoder::agent::openrouter_api_key_from_env();
     } else if (provider.provider == "anthropic") {
-      key = std::getenv("ANTHROPIC_API_KEY");
+      if (const char* value = std::getenv("ANTHROPIC_API_KEY"); value != nullptr) {
+        key = value;
+      }
     } else {
-      key = std::getenv("FREECODER_API_KEY");
-      if (key == nullptr) {
-        key = std::getenv("OPENROUTER_API_KEY");
+      if (const char* value = std::getenv("FREECODER_API_KEY"); value != nullptr) {
+        key = value;
       }
-      if (key == nullptr) {
-        key = std::getenv("ANTHROPIC_API_KEY");
+      if (key.empty()) {
+        key = freecoder::agent::openrouter_api_key_from_env();
+      }
+      if (key.empty()) {
+        if (const char* value = std::getenv("ANTHROPIC_API_KEY"); value != nullptr) {
+          key = value;
+        }
       }
     }
-    if (key != nullptr) {
-      provider.api_key = key;
-    }
+    provider.api_key = std::move(key);
   }
 
   if (positionals.empty()) {
@@ -828,7 +865,7 @@ int main(int argc, char** argv) {
       return command_tools(*client);
     }
     if (first == "models") {
-      return command_models();
+      return command_models(live_models);
     }
     if (first == "call") {
       return command_call(*client, rest);
