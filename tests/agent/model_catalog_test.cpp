@@ -111,5 +111,43 @@ TEST(ModelCatalog, ReadsKeyFromEnvironment) {
   EXPECT_TRUE(openrouter_api_key_from_env().empty());
 }
 
+TEST(ModelCatalog, OfflineCatalogueFallsBackToDefaults) {
+  ModelCatalogue catalogue;  // No transport configured.
+  const auto models = catalogue.list();
+  EXPECT_EQ(models.size(), ModelRegistry::with_defaults().size());
+}
+
+TEST(ModelCatalog, CatalogueCachesLiveList) {
+  test::MockHttpClient http;
+  http.response.status = 200;
+  http.response.body = sample_catalogue().dump();
+
+  ModelCatalogue catalogue;
+  catalogue.configure(&http);
+
+  const auto first = catalogue.list();
+  ASSERT_EQ(first.size(), 1U);
+  EXPECT_EQ(first.front().id, "openai/gpt-4o-mini");
+  EXPECT_EQ(http.calls, 1);
+
+  // A second call within the TTL is served from cache (no extra request).
+  const auto second = catalogue.list();
+  EXPECT_EQ(second.size(), 1U);
+  EXPECT_EQ(http.calls, 1);
+}
+
+TEST(ModelCatalog, CatalogueInvalidateForcesRefresh) {
+  test::MockHttpClient http;
+  http.response.status = 200;
+  http.response.body = sample_catalogue().dump();
+
+  ModelCatalogue catalogue;
+  catalogue.configure(&http);
+  (void)catalogue.list();
+  catalogue.invalidate();
+  (void)catalogue.list();
+  EXPECT_EQ(http.calls, 2);
+}
+
 }  // namespace
 }  // namespace freecoder::agent

@@ -147,4 +147,42 @@ core::Result<std::vector<ModelInfo>> fetch_openrouter_models(HttpClient& http,
   return parse_openrouter_models(response->body);
 }
 
+ModelCatalogue& ModelCatalogue::configure(HttpClient* http, std::chrono::milliseconds ttl,
+                                          std::chrono::milliseconds timeout, std::string api_key) {
+  std::lock_guard lock(mutex_);
+  http_ = http;
+  ttl_ = ttl;
+  timeout_ = timeout;
+  api_key_ = std::move(api_key);
+  fresh_ = false;
+  return *this;
+}
+
+void ModelCatalogue::invalidate() {
+  std::lock_guard lock(mutex_);
+  fresh_ = false;
+}
+
+std::vector<ModelInfo> ModelCatalogue::list() {
+  std::lock_guard lock(mutex_);
+  const auto now = std::chrono::steady_clock::now();
+  if (fresh_ && (now - refreshed_at_) < ttl_) {
+    return cached_;
+  }
+  if (http_ == nullptr) {
+    return ModelRegistry::with_defaults().list();
+  }
+  auto fetched = fetch_openrouter_models(*http_, api_key_, timeout_);
+  if (fetched && !fetched->empty()) {
+    cached_ = std::move(*fetched);
+    refreshed_at_ = now;
+    fresh_ = true;
+    return cached_;
+  }
+  if (fresh_) {
+    return cached_;  // Keep the last good list across a transient failure.
+  }
+  return ModelRegistry::with_defaults().list();
+}
+
 }  // namespace freecoder::agent

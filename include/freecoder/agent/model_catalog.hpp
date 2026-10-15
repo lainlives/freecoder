@@ -1,6 +1,7 @@
 #pragma once
 
 #include <chrono>
+#include <mutex>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -33,5 +34,39 @@ inline constexpr std::string_view kOpenRouterModelsUrl = "https://openrouter.ai/
 [[nodiscard]] core::Result<std::vector<ModelInfo>> fetch_openrouter_models(
     HttpClient& http, std::string_view api_key = {},
     std::chrono::milliseconds timeout = std::chrono::milliseconds{8000});
+
+/// A caching wrapper around the live OpenRouter catalogue.
+///
+/// `list()` returns the live models, refreshing at most once per TTL, and falls
+/// back to `ModelRegistry::with_defaults()` when no transport is configured or a
+/// refresh fails (a previously cached list is kept across transient failures).
+/// Thread-safe; concurrent refreshes are serialised.
+class ModelCatalogue {
+ public:
+  ModelCatalogue() = default;
+
+  /// Configure the transport and cache policy. A null `http` keeps the
+  /// catalogue on the built-in registry (offline mode).
+  ModelCatalogue& configure(HttpClient* http,
+                            std::chrono::milliseconds ttl = std::chrono::minutes(5),
+                            std::chrono::milliseconds timeout = std::chrono::milliseconds{5000},
+                            std::string api_key = {});
+
+  /// The catalogue: cached live models when available, else the built-in list.
+  [[nodiscard]] std::vector<ModelInfo> list();
+
+  /// Drop the cached entries so the next `list()` refreshes.
+  void invalidate();
+
+ private:
+  std::mutex mutex_;
+  HttpClient* http_ = nullptr;
+  std::chrono::milliseconds ttl_{std::chrono::minutes(5)};
+  std::chrono::milliseconds timeout_{std::chrono::milliseconds{5000}};
+  std::string api_key_;
+  std::vector<ModelInfo> cached_;
+  std::chrono::steady_clock::time_point refreshed_at_{};
+  bool fresh_ = false;
+};
 
 }  // namespace freecoder::agent
