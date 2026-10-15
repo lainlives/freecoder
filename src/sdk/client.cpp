@@ -40,6 +40,17 @@ core::Status Client::start() {
   }
 
   if (options_.load_plugins) {
+    if (auto allowed = config_.find("plugins.allowed_capabilities");
+        allowed && allowed->is_array()) {
+      std::vector<std::string> capabilities;
+      capabilities.reserve(allowed->size());
+      for (const auto& entry : *allowed) {
+        if (entry.is_string()) {
+          capabilities.push_back(entry.get<std::string>());
+        }
+      }
+      plugins_->set_allowed_capabilities(std::move(capabilities));
+    }
     if (options_.plugin_dir) {
       const auto status = plugins_->load_directory(*options_.plugin_dir);
       if (!status) {

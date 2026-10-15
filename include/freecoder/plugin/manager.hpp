@@ -9,6 +9,7 @@
 
 #include "freecoder/core/result.hpp"
 #include "freecoder/plugin/context.hpp"
+#include "freecoder/plugin/manifest.hpp"
 #include "freecoder/plugin/plugin.hpp"
 #include "freecoder/plugin/registry.hpp"
 
@@ -41,7 +42,22 @@ class PluginManager {
   core::Status load_library(const std::filesystem::path& library_path);
 
   /// Discover and load every dynamic plugin in a directory.
+  ///
+  /// `.freecoder.plugin` manifests are parsed first and their libraries loaded
+  /// in dependency order (honoring SemVer constraints and capability policy).
+  /// Bare shared libraries without a manifest are loaded afterwards for
+  /// backward compatibility. Problems with individual plugins are logged and
+  /// skipped rather than aborting discovery.
   core::Status load_directory(const std::filesystem::path& dir);
+
+  /// Restrict which capability tags a manifest may declare. An empty set (the
+  /// default) permits every capability. Manifests that request a capability
+  /// outside the set are skipped during discovery.
+  void set_allowed_capabilities(std::vector<std::string> allowed);
+
+  [[nodiscard]] const std::vector<std::string>& allowed_capabilities() const noexcept {
+    return allowed_capabilities_;
+  }
 
   /// Initialize all registered plugins in dependency order.
   core::Status initialize_all();
@@ -61,6 +77,11 @@ class PluginManager {
     std::vector<std::string> tool_ids;  ///< Tools registered by this plugin.
   };
 
+  /// Load manifest-described plugins in dependency order.
+  void load_manifest_set(const std::vector<PluginManifest>& manifests);
+
+  [[nodiscard]] bool capability_allowed(std::string_view capability) const;
+
   /// Topologically order plugin ids so dependencies initialize first.
   [[nodiscard]] core::Result<std::vector<std::string>> resolve_order() const;
 
@@ -69,6 +90,7 @@ class PluginManager {
   const core::Config* config_;
   std::unordered_map<std::string, Loaded> plugins_;
   std::vector<std::string> order_;
+  std::vector<std::string> allowed_capabilities_{};
   bool initialized_ = false;
 };
 

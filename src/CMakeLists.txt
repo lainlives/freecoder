@@ -57,6 +57,7 @@ set_target_properties(freecoder_core PROPERTIES POSITION_INDEPENDENT_CODE ON)
 add_library(freecoder_plugin STATIC
   plugin/tool.cpp
   plugin/registry.cpp
+  plugin/manifest.cpp
   plugin/manager.cpp
 )
 add_library(freecoder::plugin ALIAS freecoder_plugin)

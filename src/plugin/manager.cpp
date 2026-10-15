@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <string>
+#include <unordered_map>
 #include <unordered_set>
 #include <utility>
 #include <vector>
@@ -95,6 +96,27 @@ void* load_symbol(LibraryHandle handle, const char* name) {
     ids.insert(descriptor.id);
   }
   return ids;
+}
+
+/// Manifest filename suffix recognized during discovery.
+constexpr std::string_view kManifestSuffix = ".freecoder.plugin";
+
+[[nodiscard]] bool is_manifest_file(const std::filesystem::path& path) {
+  return path.filename().string().ends_with(kManifestSuffix);
+}
+
+/// True for shared-library files the manager can dlopen. Both the native
+/// extension and the common cross-platform ones are accepted.
+[[nodiscard]] bool is_library_file(const std::filesystem::path& path) {
+  const auto ext = path.extension().string();
+  if (ext == plugin_library_extension()) {
+    return true;
+  }
+#if !defined(_WIN32)
+  return ext == ".so" || ext == ".dylib";
+#else
+  return false;
+#endif
 }
 
 }  // namespace
@@ -200,29 +222,38 @@ core::Status PluginManager::load_directory(const std::filesystem::path& dir) {
   if (!std::filesystem::is_directory(dir, ec)) {
     return core::fail(core::ErrorCode::NotFound, "plugin directory not found: " + dir.string());
   }
-  std::vector<std::filesystem::path> candidates;
+
+  std::vector<PluginManifest> manifests;
+  std::vector<std::filesystem::path> bare_libraries;
+  std::unordered_set<std::string> manifest_libraries;
+
   for (const auto& entry : std::filesystem::directory_iterator(dir, ec)) {
     if (!entry.is_regular_file()) {
       continue;
     }
-    const auto ext = entry.path().extension().string();
-#if defined(_WIN32)
-    if (ext == ".dll") {
-      candidates.push_back(entry.path());
+    if (is_manifest_file(entry.path())) {
+      auto manifest = load_manifest(entry.path());
+      if (!manifest) {
+        core::Log::logger()->warn("skipping manifest {}: {}", entry.path().string(),
+                                  manifest.error().message());
+        continue;
+      }
+      manifest_libraries.insert(manifest->library_path().string());
+      manifests.push_back(std::move(*manifest));
+    } else if (is_library_file(entry.path())) {
+      bare_libraries.push_back(entry.path());
     }
-#elif defined(__APPLE__)
-    if (ext == ".dylib" || ext == ".so") {
-      candidates.push_back(entry.path());
-    }
-#else
-    if (ext == ".so") {
-      candidates.push_back(entry.path());
-    }
-#endif
   }
-  std::sort(candidates.begin(), candidates.end());
 
-  for (const auto& library : candidates) {
+  load_manifest_set(manifests);
+
+  // Legacy path: load shared libraries that ship without a manifest. Libraries
+  // already loaded through a manifest are skipped to avoid a double load.
+  std::sort(bare_libraries.begin(), bare_libraries.end());
+  for (const auto& library : bare_libraries) {
+    if (manifest_libraries.contains(library.string())) {
+      continue;
+    }
     const auto status = load_library(library);
     if (!status) {
       core::Log::logger()->warn("skipping plugin {}: {}", library.string(),
@@ -230,6 +261,148 @@ core::Status PluginManager::load_directory(const std::filesystem::path& dir) {
     }
   }
   return {};
+}
+
+void PluginManager::set_allowed_capabilities(std::vector<std::string> allowed) {
+  std::sort(allowed.begin(), allowed.end());
+  allowed.erase(std::unique(allowed.begin(), allowed.end()), allowed.end());
+  allowed_capabilities_ = std::move(allowed);
+}
+
+bool PluginManager::capability_allowed(std::string_view capability) const {
+  if (allowed_capabilities_.empty()) {
+    return true;  // No policy configured: permit everything.
+  }
+  return std::find(allowed_capabilities_.begin(), allowed_capabilities_.end(), capability) !=
+         allowed_capabilities_.end();
+}
+
+void PluginManager::load_manifest_set(const std::vector<PluginManifest>& manifests) {
+  // Deterministic ordering, and de-duplication by plugin id (first wins).
+  std::vector<const PluginManifest*> unique;
+  std::unordered_map<std::string, const PluginManifest*> by_id;
+  std::vector<const PluginManifest*> sorted;
+  sorted.reserve(manifests.size());
+  for (const auto& manifest : manifests) {
+    sorted.push_back(&manifest);
+  }
+  std::sort(sorted.begin(), sorted.end(),
+            [](const PluginManifest* a, const PluginManifest* b) { return a->id < b->id; });
+  for (const auto* manifest : sorted) {
+    if (!by_id.emplace(manifest->id, manifest).second) {
+      core::Log::logger()->warn("duplicate manifest id '{}' ({}), keeping the first", manifest->id,
+                                manifest->source.string());
+      continue;
+    }
+    unique.push_back(manifest);
+  }
+
+  // Kahn's algorithm over dependencies that are themselves manifests.
+  std::unordered_map<std::string, std::size_t> indegree;
+  std::unordered_map<std::string, std::vector<std::string>> dependents;
+  for (const auto* manifest : unique) {
+    indegree[manifest->id] = 0;
+  }
+  for (const auto* manifest : unique) {
+    for (const auto& dependency : manifest->dependencies) {
+      if (by_id.contains(dependency.id) && dependency.id != manifest->id) {
+        dependents[dependency.id].push_back(manifest->id);
+        ++indegree[manifest->id];
+      }
+    }
+  }
+
+  std::vector<std::string> ready;
+  for (const auto* manifest : unique) {
+    if (indegree[manifest->id] == 0) {
+      ready.push_back(manifest->id);
+    }
+  }
+  std::sort(ready.begin(), ready.end());
+
+  std::vector<std::string> order;
+  order.reserve(unique.size());
+  while (!ready.empty()) {
+    std::string current = ready.front();
+    ready.erase(ready.begin());
+    order.push_back(current);
+    for (const auto& dependent : dependents[current]) {
+      if (--indegree[dependent] == 0) {
+        ready.push_back(dependent);
+      }
+    }
+    std::sort(ready.begin(), ready.end());
+  }
+
+  if (order.size() != unique.size()) {
+    core::Log::logger()->warn("plugin dependency cycle detected among manifests; skipping {}",
+                              unique.size() - order.size());
+  }
+
+  for (const auto& id : order) {
+    const auto* manifest = by_id.at(id);
+
+    // Capability policy.
+    bool capabilities_ok = true;
+    for (const auto& capability : manifest->capabilities) {
+      if (!capability_allowed(capability)) {
+        core::Log::logger()->warn("skipping plugin '{}': capability '{}' is not permitted", id,
+                                  capability);
+        capabilities_ok = false;
+        break;
+      }
+    }
+    if (!capabilities_ok) {
+      continue;
+    }
+
+    // Dependency + version-constraint checks against what is already loaded.
+    bool dependencies_ok = true;
+    for (const auto& dependency : manifest->dependencies) {
+      const auto found = plugins_.find(dependency.id);
+      if (found == plugins_.end()) {
+        core::Log::logger()->warn("skipping plugin '{}': unmet dependency '{}'", id, dependency.id);
+        dependencies_ok = false;
+        break;
+      }
+      const std::string& provided = found->second.plugin->metadata().version;
+      auto satisfied = satisfies(provided, dependency.version_constraint);
+      if (!satisfied) {
+        core::Log::logger()->warn("skipping plugin '{}': invalid version constraint '{}' for '{}'",
+                                  id, dependency.version_constraint, dependency.id);
+        dependencies_ok = false;
+        break;
+      }
+      if (!*satisfied) {
+        core::Log::logger()->warn(
+            "skipping plugin '{}': dependency '{}' version {} does not satisfy '{}'", id,
+            dependency.id, provided, dependency.version_constraint);
+        dependencies_ok = false;
+        break;
+      }
+    }
+    if (!dependencies_ok) {
+      continue;
+    }
+
+    std::error_code ec;
+    if (!std::filesystem::exists(manifest->library_path(), ec)) {
+      core::Log::logger()->warn("skipping plugin '{}': library not found: {}", id,
+                                manifest->library_path().string());
+      continue;
+    }
+
+    const auto status = load_library(manifest->library_path());
+    if (!status) {
+      core::Log::logger()->warn("skipping plugin '{}': {}", id, status.error().message());
+      continue;
+    }
+    if (!plugins_.contains(manifest->id)) {
+      core::Log::logger()->warn(
+          "manifest '{}' ({}) loaded a library that reports a different plugin id", id,
+          manifest->source.string());
+    }
+  }
 }
 
 core::Result<std::vector<std::string>> PluginManager::resolve_order() const {
