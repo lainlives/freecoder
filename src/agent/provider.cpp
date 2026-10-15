@@ -94,6 +94,15 @@ core::Result<std::shared_ptr<ModelProvider>> make_provider(const ProviderSpec& s
     if (!spec.base_url.empty()) {
       config.base_url = spec.base_url;
     }
+    if (spec.temperature >= 0.0) {
+      config.temperature = spec.temperature;
+    }
+    if (spec.top_p >= 0.0) {
+      config.top_p = spec.top_p;
+    }
+    if (spec.max_tokens > 0) {
+      config.max_tokens = spec.max_tokens;
+    }
     if (config.model.empty()) {
       return core::fail(core::ErrorCode::FailedPrecondition,
                         "no model name configured (set model.name)");
@@ -122,6 +131,18 @@ core::Result<std::shared_ptr<ModelProvider>> make_provider(const ProviderSpec& s
   }
   if (!spec.model.empty()) {
     config.model = spec.model;
+  }
+  if (spec.temperature >= 0.0) {
+    config.temperature = spec.temperature;
+  }
+  if (spec.top_p >= 0.0) {
+    config.top_p = spec.top_p;
+  }
+  if (spec.max_tokens > 0) {
+    config.max_tokens = spec.max_tokens;
+  }
+  if (spec.stream) {
+    config.stream = true;
   }
   if (config.model.empty()) {
     return core::fail(core::ErrorCode::FailedPrecondition,
@@ -177,6 +198,10 @@ core::Result<ProviderSpec> provider_spec_from(const core::Config& config,
                    .value_or(lookup<std::string>(config, "model.model").value_or(""));
   spec.base_url = lookup<std::string>(config, "model.base_url").value_or("");
   spec.api_key = lookup<std::string>(config, "model.api_key").value_or("");
+  spec.temperature = lookup<double>(config, "model.temperature").value_or(-1.0);
+  spec.top_p = lookup<double>(config, "model.top_p").value_or(-1.0);
+  spec.max_tokens = lookup<int>(config, "model.max_tokens").value_or(-1);
+  spec.stream = lookup<bool>(config, "model.stream").value_or(false);
   if (spec.model.empty()) {
     return core::fail(core::ErrorCode::FailedPrecondition,
                       "no model name configured (set model.name)");

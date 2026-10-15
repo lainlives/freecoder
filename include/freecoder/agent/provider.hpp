@@ -50,6 +50,13 @@ struct ProviderSpec {
   std::string model;
   std::string base_url;  ///< Optional override.
   std::string api_key;
+
+  // Sampling / request parameters. Negative values (and false) leave the
+  // provider default in place.
+  double temperature = -1.0;
+  double top_p = -1.0;
+  int max_tokens = -1;
+  bool stream = false;
 };
 
 /// Build a single provider instance from a spec.
