@@ -19,8 +19,35 @@ freecoder --provider openrouter --model openai/gpt-4o-mini serve --port 8787
 ```
 
 > The built-in HTTP server is dependency-free (POSIX sockets) and listens on the
-> loopback interface by default. It has **no authentication** yet — bind it to a
-> trusted network only.
+> loopback interface by default. Enable authentication before exposing it to any
+> network you do not fully trust.
+
+## Authentication
+
+When a token is configured, every request except `GET /health` must carry
+`Authorization: Bearer <token>`. Comparisons are constant-time.
+
+Provide the token one of three ways:
+
+```bash
+freecoder serve --port 8787 --token "$MY_TOKEN"          # flag
+export FREECODER_SERVER_TOKEN="$MY_TOKEN"                 # environment
+```
+
+```jsonc
+// freecoder.jsonc
+{ "server": { "token": "…" } }
+```
+
+Clients send it with `--token` or `FREECODER_SERVER_TOKEN`:
+
+```bash
+freecoder --server http://127.0.0.1:8787 --token "$MY_TOKEN" tools
+```
+
+`/health` is intentionally unauthenticated so liveness probes work without
+secrets. Without a token the server logs a warning and runs open — bind it to
+loopback in that case.
 
 ## Talking to a server
 

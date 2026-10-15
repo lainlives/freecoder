@@ -103,5 +103,6 @@ Conventional Commits: `feat:`, `fix:`, `docs:`, `test:`, `build:`, `refactor:`,
 The multi-phase plan lives in [`docs/PORT_PLAN.md`](docs/PORT_PLAN.md). Phases 0
 (build system, core primitives, plugin API, SDK façade, tests), 1 (async runtime,
 agent loop, session store), 2 (model providers: OpenAI-compatible, Anthropic,
-registry/fallbacks) and 3 (HTTP server + client/server mode + MCP client) are
-complete. Next: server authentication and the in-process llama.cpp binding.
+registry/fallbacks) and 3 (HTTP server + client/server mode + auth + MCP client)
+are complete. Next: the in-process llama.cpp binding and a server IDE/`tui`
+surface.

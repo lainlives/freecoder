@@ -44,8 +44,9 @@ A model-and-tool conversation runs end-to-end. **Phase 2** (providers) and
   OpenRouter, OpenAI) and the Anthropic Messages API, with SSE streaming and a
   model registry with automatic fallbacks — see
   [`docs/PROVIDERS.md`](docs/PROVIDERS.md).
-- A dependency-free HTTP server with a REST API plus **client mode** so many
-  CLIs share one engine — see [`docs/SERVER.md`](docs/SERVER.md).
+- A dependency-free HTTP server with a REST API, optional bearer-token auth, and
+  **client mode** so many CLIs share one engine — see
+  [`docs/SERVER.md`](docs/SERVER.md).
 - An **MCP client** (stdio + Streamable HTTP) that bridges MCP servers' tools
   into freecoder — see [`docs/MCP.md`](docs/MCP.md).
 

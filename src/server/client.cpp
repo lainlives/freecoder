@@ -58,6 +58,9 @@ core::Result<json> Client::request(std::string_view method, std::string_view pat
   http_request.url = base_url_ + std::string(path);
   http_request.timeout = timeout_;
   http_request.headers.push_back({"Accept", "application/json"});
+  if (!token_.empty()) {
+    http_request.headers.push_back({"Authorization", "Bearer " + token_});
+  }
   if (body != nullptr) {
     http_request.headers.push_back({"Content-Type", "application/json"});
     http_request.body = body->dump();
@@ -135,6 +138,9 @@ core::Status Client::subscribe_events(const std::function<bool(const json&)>& on
   http_request.url = base_url_ + "/v1/events?topic=" + std::string(topic);
   http_request.timeout = std::chrono::milliseconds{0};  // no overall timeout
   http_request.headers.push_back({"Accept", "text/event-stream"});
+  if (!token_.empty()) {
+    http_request.headers.push_back({"Authorization", "Bearer " + token_});
+  }
 
   std::string buffer;
   bool stopped = false;

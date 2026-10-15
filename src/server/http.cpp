@@ -80,6 +80,19 @@ namespace {
   return segments;
 }
 
+/// Length-independent comparison to avoid leaking token contents via timing.
+[[nodiscard]] bool constant_time_equals(std::string_view a, std::string_view b) {
+  if (a.size() != b.size()) {
+    return false;
+  }
+  unsigned char diff = 0;
+  for (std::size_t i = 0; i < a.size(); ++i) {
+    diff = static_cast<unsigned char>(
+        diff | (static_cast<unsigned char>(a[i]) ^ static_cast<unsigned char>(b[i])));
+  }
+  return diff == 0;
+}
+
 [[nodiscard]] std::string status_text(int status) {
   switch (status) {
     case 200:
@@ -317,6 +330,24 @@ struct HttpServer::Impl {
         continue;
       }
       request.headers.push_back(Header{trim(line.substr(0, colon)), trim(line.substr(colon + 1))});
+    }
+
+    // Authentication: everything except the health probe requires the bearer
+    // token when one is configured.
+    if (!options.auth_token.empty() && request.path != "/health") {
+      const std::string expected = "Bearer " + options.auth_token;
+      if (!constant_time_equals(request.header("authorization"), expected)) {
+        const std::string body = "{\"error\":\"unauthorized\"}";
+        (void)send_all(fd,
+                       "HTTP/1.1 401 Unauthorized\r\n"
+                       "Content-Type: application/json\r\n"
+                       "WWW-Authenticate: Bearer\r\n"
+                       "Connection: close\r\n"
+                       "Content-Length: " +
+                           std::to_string(body.size()) + "\r\n\r\n" + body);
+        ::close(fd);
+        return;
+      }
     }
 
     // Body.

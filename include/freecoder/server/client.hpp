@@ -38,6 +38,9 @@ class Client {
 
   [[nodiscard]] const std::string& base_url() const noexcept { return base_url_; }
 
+  /// Set the bearer token sent on every request (empty disables auth).
+  void set_token(std::string token) { token_ = std::move(token); }
+
  private:
   [[nodiscard]] core::Result<nlohmann::json> request(std::string_view method, std::string_view path,
                                                      const nlohmann::json* body,
@@ -46,6 +49,7 @@ class Client {
   std::string base_url_;
   agent::HttpClient& http_;
   std::chrono::milliseconds timeout_;
+  std::string token_;
 };
 
 }  // namespace freecoder::server

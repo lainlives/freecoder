@@ -98,11 +98,12 @@ tested, and everything is reachable from the CLI
       clients share one server
 - [x] **3.4 MCP client**: connects to Model Context Protocol servers over stdio
       and Streamable HTTP and bridges their tools
-- [ ] **3.5 Auth**: token/key protection for the server socket (planned)
+- [x] **3.5 Auth**: constant-time Bearer token auth on the server socket
+      (`server.token`, `--token`, or `FREECODER_SERVER_TOKEN`); `/health` exempt
 
 **Exit criteria met:** a remote client can list and invoke tools, run the agent,
-create sessions, and stream live events against one server. The HTTP server is
-intended for trusted networks; auth is a follow-up.
+create sessions, and stream live events against one server, with optional bearer
+authentication. The HTTP server is still best bound to a trusted network.
 
 ---
 

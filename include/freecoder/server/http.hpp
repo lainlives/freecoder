@@ -89,6 +89,10 @@ struct ServerOptions {
   int threads = 4;
   std::size_t max_body_bytes = std::size_t{8} * 1024 * 1024;
 
+  /// When non-empty, every request except `GET /health` must carry
+  /// `Authorization: Bearer <auth_token>`.
+  std::string auth_token;
+
   /// Optional token cancelled on `stop()` so long-lived handlers (e.g. SSE
   /// streams) can unblock. Callers that build the router first can share one.
   std::shared_ptr<core::CancellationSource> cancellation;

@@ -145,6 +145,42 @@ TEST(HttpServer, UnknownEndpointReturns404) {
   server.stop();
 }
 
+TEST(HttpServer, RequiresBearerTokenWhenConfigured) {
+  Router router;
+  router.get("/health", [](const Request&) { return Response::json(200, {{"status", "ok"}}); });
+  router.get("/v1/tools",
+             [](const Request&) { return Response::json(200, {{"tools", json::array()}}); });
+
+  ServerOptions options;
+  options.host = "127.0.0.1";
+  options.port = 0;
+  options.auth_token = "s3cr3t";
+  HttpServer server(options, std::move(router));
+  ASSERT_TRUE(server.start().has_value());
+
+  agent::CurlHttpClient http;
+  Client client(server.url(), http);
+
+  // Health is exempt from auth.
+  EXPECT_TRUE(client.health().has_value());
+
+  // Missing/incorrect token is rejected.
+  auto denied = client.list_tools();
+  ASSERT_FALSE(denied.has_value());
+  EXPECT_EQ(denied.error().code(), core::ErrorCode::Unauthenticated);
+
+  client.set_token("wrong");
+  EXPECT_FALSE(client.list_tools().has_value());
+
+  // Correct token is accepted.
+  client.set_token("s3cr3t");
+  auto allowed = client.list_tools();
+  ASSERT_TRUE(allowed.has_value()) << allowed.error().message();
+  EXPECT_TRUE(allowed->at("tools").is_array());
+
+  server.stop();
+}
+
 #endif  // FREECODER_HAVE_CURL
 
 }  // namespace

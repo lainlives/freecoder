@@ -55,6 +55,7 @@ void print_usage(std::ostream& out) {
       << "  -h, --help           Show this help\n"
       << "  -v, --version        Show version\n"
       << "  --server URL         Connect to a running freecoder server\n"
+      << "  --token TOKEN        Bearer token for server auth (or FREECODER_SERVER_TOKEN)\n"
       << "  --host HOST          Server bind address (serve), default 127.0.0.1\n"
       << "  --port PORT          Server bind port (serve), default 8787\n"
       << "  --provider NAME      Provider: openrouter|anthropic|llama|llamacpp|openai\n"
@@ -437,7 +438,8 @@ void on_signal(int /*signal*/) {
   g_interrupted.store(true);
 }
 
-int command_serve(const std::string& host, std::uint16_t port, const ProviderOptions& options) {
+int command_serve(const std::string& host, std::uint16_t port, const ProviderOptions& options,
+                  std::string auth_token) {
   using namespace freecoder;
 
   sdk::ClientOptions client_options;
@@ -487,9 +489,18 @@ int command_serve(const std::string& host, std::uint16_t port, const ProviderOpt
   auto shutdown = std::make_shared<core::CancellationSource>();
   server::ApiContext context{client.get(), provider.get(), shutdown->token()};
 
+  // Auth token: flag/env first, then server.token from config.
+  if (auth_token.empty()) {
+    if (auto from_config = client->config().find("server.token");
+        from_config && from_config->is_string()) {
+      auth_token = from_config->get<std::string>();
+    }
+  }
+
   server::ServerOptions server_options;
   server_options.host = host;
   server_options.port = port;
+  server_options.auth_token = auth_token;
   server_options.cancellation = shutdown;
   server::HttpServer server(server_options, server::make_router(context));
 
@@ -502,6 +513,11 @@ int command_serve(const std::string& host, std::uint16_t port, const ProviderOpt
   std::cout << "freecoder server listening on " << server.url() << "\n";
   std::cout << "model provider: " << (provider ? "enabled" : "none")
             << "  (set model.* in config or use --provider)\n";
+  if (auth_token.empty()) {
+    std::cout << "auth: disabled (set server.token, --token, or FREECODER_SERVER_TOKEN)\n";
+  } else {
+    std::cout << "auth: bearer token required\n";
+  }
   std::cout << "press Ctrl-C to stop\n";
 
   std::signal(SIGINT, on_signal);
@@ -527,6 +543,7 @@ int main(int argc, char** argv) {
   options.log_level = freecoder::core::Log::Level::Warn;
   ProviderOptions provider;
   std::string server_url;
+  std::string server_token;
   std::string host = "127.0.0.1";
   std::uint16_t port = 8787;
 
@@ -540,6 +557,10 @@ int main(int argc, char** argv) {
     }
     if (arg == "--server" && i + 1 < args.size()) {
       server_url = args[++i];
+      continue;
+    }
+    if (arg == "--token" && i + 1 < args.size()) {
+      server_token = args[++i];
       continue;
     }
     if (arg == "--host" && i + 1 < args.size()) {
@@ -576,6 +597,11 @@ int main(int argc, char** argv) {
       continue;
     }
     positionals.push_back(arg);
+  }
+  if (server_token.empty()) {
+    if (const char* value = std::getenv("FREECODER_SERVER_TOKEN"); value != nullptr) {
+      server_token = value;
+    }
   }
   if (const char* dir = std::getenv("FREECODER_PLUGIN_DIR"); dir != nullptr) {
     options.plugin_dir = dir;
@@ -636,7 +662,7 @@ int main(int argc, char** argv) {
   // is given, against a remote server.
   if (first == "serve") {
     try {
-      return command_serve(host, port, provider);
+      return command_serve(host, port, provider, server_token);
     } catch (const std::exception& e) {
       std::cerr << "fatal: " << e.what() << "\n";
       return EXIT_FAILURE;
@@ -648,6 +674,7 @@ int main(int argc, char** argv) {
     try {
       freecoder::agent::CurlHttpClient http;
       freecoder::server::Client remote(server_url, http);
+      remote.set_token(server_token);
       if (first == "info" || first == "health") {
         return remote_info(remote);
       }
