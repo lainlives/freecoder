@@ -21,6 +21,7 @@ class Client {
   [[nodiscard]] core::Result<nlohmann::json> health();
   [[nodiscard]] core::Result<nlohmann::json> list_tools();
   [[nodiscard]] core::Result<nlohmann::json> list_models();
+  [[nodiscard]] core::Result<nlohmann::json> get_config();
   [[nodiscard]] core::Result<nlohmann::json> invoke_tool(std::string_view id,
                                                          const nlohmann::json& input);
   [[nodiscard]] core::Result<nlohmann::json> run_agent(const nlohmann::json& request,

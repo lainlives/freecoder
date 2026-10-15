@@ -114,6 +114,27 @@ Router make_router(ApiContext context) {
     return Response::json(200, json{{"models", std::move(models)}});
   });
 
+  router.get("/v1/config", [client](const Request&) {
+    const auto& config = client->config();
+    json out = json::object();
+    const auto copy = [&](const char* out_key, const char* path) {
+      if (auto node = config.find(path)) {
+        out[out_key] = *node;
+      }
+    };
+    // Provider/model and sampling settings only; never the API key.
+    copy("provider", "model.provider");
+    copy("model", "model.name");
+    copy("base_url", "model.base_url");
+    copy("temperature", "model.temperature");
+    copy("top_p", "model.top_p");
+    copy("max_tokens", "model.max_tokens");
+    copy("stream", "model.stream");
+    copy("timeout_ms", "model.timeout_ms");
+    copy("log_level", "log.level");
+    return Response::json(200, out);
+  });
+
   router.post("/v1/registry/resolve", [catalogue](const Request& request) {
     auto body = request.json();
     if (!body) {

@@ -107,6 +107,10 @@ core::Result<json> Client::list_models() {
   return request("GET", "/v1/models", nullptr);
 }
 
+core::Result<json> Client::get_config() {
+  return request("GET", "/v1/config", nullptr);
+}
+
 core::Result<json> Client::invoke_tool(std::string_view id, const json& input) {
   const json body{{"input", input}};
   return request("POST", "/v1/tools/" + std::string(id) + "/invoke", &body);
