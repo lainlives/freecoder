@@ -72,10 +72,17 @@ to the client's tools and persists the transcript to a session store.
   JSON round-tripping, and a `ModelProvider` interface with a `ScriptedModel`
   for tests and local development.
 - **providers / transport** — `OpenAICompatibleProvider` speaks the OpenAI
-  chat-completions schema, covering llama.cpp's `llama-server`, OpenRouter and
-  OpenAI over a pluggable `HttpClient` (a libcurl implementation is provided).
-  It supports SSE streaming (deltas published as `model.delta`), sanitizes tool
-  names to the OpenAI character set, and maps HTTP errors to `ErrorCode`s.
+  chat-completions schema (llama.cpp's `llama-server`, OpenRouter, OpenAI) and
+  `AnthropicProvider` speaks the Anthropic Messages API, both over a pluggable
+  `HttpClient` (a libcurl implementation is provided). They support SSE
+  streaming (deltas published as `model.delta`), sanitize tool names to the
+  provider character set, and map HTTP errors to `ErrorCode`s.
+- **registry / routing** — `ModelRegistry` holds capability and pricing metadata
+  and produces fallback chains; `FallbackProvider` retries across providers on
+  retryable errors. `ProviderFactory` (`make_provider*`) builds providers from a
+  resolved `ProviderSpec`.
+- **local model** — `LlamaCppProvider` discovers libllama at runtime for future
+  in-process inference; absent it, callers are directed to `llama-server`.
 - **agent** — the loop: Planning → `ModelProvider::generate` → Acting (invoke
   tools) → Observing → repeat, until the model stops requesting tools or the
   step budget is exhausted. Per-step and per-tool timeouts are enforced by

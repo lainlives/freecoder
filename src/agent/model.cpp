@@ -53,6 +53,11 @@ void ScriptedModel::push_text_and_tool_call(std::string text, std::string call_i
   push(std::move(response));
 }
 
+void ScriptedModel::push_error(core::Error error) {
+  std::lock_guard lock(mutex_);
+  script_.push_back(std::unexpected(std::move(error)));
+}
+
 core::Result<GenerateResponse> ScriptedModel::generate(const GenerateRequest& /*request*/,
                                                        core::CancellationToken cancellation) {
   if (cancellation.is_cancelled()) {
@@ -70,12 +75,12 @@ core::Result<GenerateResponse> ScriptedModel::generate(const GenerateRequest& /*
     }
     return response;
   }
-  GenerateResponse response = std::move(script_.front());
+  core::Result<GenerateResponse> result = std::move(script_.front());
   script_.pop_front();
-  if (response.message.id.empty()) {
-    response.message.id = make_id("msg");
+  if (result && result->message.id.empty()) {
+    result->message.id = make_id("msg");
   }
-  return response;
+  return result;
 }
 
 std::size_t ScriptedModel::calls() const {

@@ -73,6 +73,10 @@ Log::Level Log::level() noexcept {
 }
 
 std::shared_ptr<spdlog::logger> Log::logger() {
+  // Lazily initialize so logging is always safe, even before Log::init runs.
+  if (!handle()) {
+    init("freecoder", Level::Info);
+  }
   return handle();
 }
 

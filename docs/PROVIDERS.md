@@ -81,6 +81,35 @@ The provider sends `Authorization: Bearer <key>` plus the recommended
 attribution headers `HTTP-Referer` and `X-Title`. Streaming is enabled by
 default.
 
+## Anthropic
+
+The native Messages API is supported directly (not via a compatibility shim):
+
+```bash
+export ANTHROPIC_API_KEY=sk-ant-...
+freecoder --provider anthropic --model claude-3-5-sonnet-latest agent "hello"
+```
+
+Requests are sent to `POST https://api.anthropic.com/v1/messages` with the
+`x-api-key` and `anthropic-version` headers. System messages are hoisted into the
+top-level `system` field, tool results are emitted as `tool_result` content
+blocks inside a user turn (consecutive results are merged), and streaming uses
+the Messages SSE event stream (`content_block_delta`, `message_delta`, …).
+
+## Model registry and fallbacks
+
+`ModelRegistry::with_defaults()` ships a small catalogue of well-known models
+with capability and indicative pricing metadata. List it with:
+
+```bash
+freecoder models
+```
+
+When a remote provider fails with a *retryable* error (`Unavailable`, `Timeout`,
+`ResourceExhausted`, `Internal`), `FallbackProvider` retries the request against
+the next same-provider model from the registry's fallback chain and publishes a
+`provider.fallback` event. Disable this with `--no-fallback`.
+
 ## Embedding
 
 ```cpp

@@ -75,6 +75,9 @@ class ScriptedModel final : public ModelProvider {
   void push_text_and_tool_call(std::string text, std::string call_id, std::string tool_name,
                                nlohmann::json arguments);
 
+  /// Enqueue an error to be returned by the next `generate` call.
+  void push_error(core::Error error);
+
   [[nodiscard]] std::string_view id() const noexcept override { return id_; }
 
   [[nodiscard]] core::Result<GenerateResponse> generate(
@@ -86,7 +89,7 @@ class ScriptedModel final : public ModelProvider {
  private:
   std::string id_;
   mutable std::mutex mutex_;
-  std::deque<GenerateResponse> script_;
+  std::deque<core::Result<GenerateResponse>> script_;
   std::size_t calls_ = 0;
 };
 

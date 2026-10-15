@@ -7,7 +7,10 @@
 #include <string_view>
 #include <vector>
 
+#include "freecoder/agent/llama_cpp.hpp"
 #include "freecoder/agent/openai_compat.hpp"
+#include "freecoder/agent/provider.hpp"
+#include "freecoder/agent/registry.hpp"
 #include "freecoder/agent/transport.hpp"
 #include "freecoder/core/log.hpp"
 #include "freecoder/plugin/tool.hpp"
@@ -24,6 +27,7 @@ struct ProviderOptions {
   std::string endpoint;
   std::string api_key;
   std::string model;
+  bool no_fallback = false;
 
   [[nodiscard]] bool configured() const noexcept { return !provider.empty() || !endpoint.empty(); }
 };
@@ -34,16 +38,18 @@ void print_usage(std::ostream& out) {
       << "Commands:\n"
       << "  info                 Show version, config sources and tool count\n"
       << "  tools                List registered tools\n"
+      << "  models               List known models from the registry\n"
       << "  call <id> [json]     Invoke a tool with a JSON input object\n"
       << "  agent <prompt>       Run the agent loop (mock model by default)\n"
       << "  run [--plugin DIR]   Start the engine (loads plugins) and idle\n\n"
       << "Options:\n"
       << "  -h, --help           Show this help\n"
       << "  -v, --version        Show version\n"
-      << "  --provider NAME      Model provider: openrouter | llama | openai\n"
+      << "  --provider NAME      Provider: openrouter|anthropic|llama|llamacpp|openai\n"
       << "  --endpoint URL       Base URL for an OpenAI-compatible endpoint\n"
-      << "  --api-key KEY        API key (or OPENROUTER_API_KEY / FREECODER_API_KEY)\n"
-      << "  --model NAME         Model name (or FREECODER_MODEL)\n";
+      << "  --api-key KEY        API key (or OPENROUTER_API_KEY / ANTHROPIC_API_KEY)\n"
+      << "  --model NAME         Model name (or GGUF path for --provider llamacpp)\n"
+      << "  --no-fallback        Disable automatic model fallbacks\n";
 }
 
 /// A tiny built-in tool so the CLI is useful before any plugin is loaded.
@@ -92,6 +98,32 @@ int command_info(freecoder::sdk::Client& client) {
       std::cout << "config src:  " << source.string() << "\n";
     }
   }
+  return EXIT_SUCCESS;
+}
+
+int command_models() {
+  using namespace freecoder::agent;
+  const ModelRegistry registry = ModelRegistry::with_defaults();
+  for (const auto& model : registry.list()) {
+    std::cout << model.id << "  [" << model.provider << "]";
+    if (model.context_window > 0) {
+      std::cout << "  ctx=" << model.context_window;
+    }
+    if (model.max_output_tokens > 0) {
+      std::cout << "  max_out=" << model.max_output_tokens;
+    }
+    if (model.supports_tools) {
+      std::cout << "  tools";
+    }
+    if (model.supports_vision) {
+      std::cout << "  vision";
+    }
+    if (model.prompt_price > 0.0 || model.completion_price > 0.0) {
+      std::cout << "  $" << model.prompt_price << "/$" << model.completion_price << " per Mtok";
+    }
+    std::cout << "\n";
+  }
+  std::cout << "\n" << registry.size() << " model(s).\n";
   return EXIT_SUCCESS;
 }
 
@@ -180,56 +212,49 @@ int command_agent(freecoder::sdk::Client& client, const std::vector<std::string>
   // Resolve which provider to use: explicit flags/env first, then the layered
   // application config; otherwise fall back to the built-in mock model.
   std::unique_ptr<HttpClient> http;
-  std::unique_ptr<ModelProvider> model;
+  std::shared_ptr<ModelProvider> model;
   {
-    OpenAICompatConfig provider_config;
+    ProviderSpec spec;
     bool use_remote = false;
 
     if (options.configured()) {
-      if (options.provider == "openrouter" || options.provider == "open-router") {
-        provider_config = openrouter_config(options.api_key, options.model);
-      } else if (options.provider == "llama" || options.provider == "llama-server") {
-        provider_config = llama_server_config(
-            options.endpoint.empty() ? "http://127.0.0.1:8080/v1" : options.endpoint,
-            options.model);
-      } else {
-        provider_config.id = options.provider.empty() ? "openai" : options.provider;
-        provider_config.base_url =
-            options.endpoint.empty() ? "http://127.0.0.1:8080/v1" : options.endpoint;
-        provider_config.api_key = options.api_key;
-        provider_config.model = options.model;
-      }
-      if (!options.endpoint.empty()) {
-        provider_config.base_url = options.endpoint;
-      }
-      if (!options.api_key.empty()) {
-        provider_config.api_key = options.api_key;
-      }
-      if (!options.model.empty()) {
-        provider_config.model = options.model;
-      }
+      spec.provider = options.provider.empty() ? "openai" : options.provider;
+      spec.model = options.model;
+      spec.base_url = options.endpoint;
+      spec.api_key = options.api_key;
       use_remote = true;
-    } else if (auto from_config = openai_config_from(client.config()); from_config) {
-      provider_config = *from_config;
+    } else if (auto from_config = provider_spec_from(client.config()); from_config) {
+      spec = *from_config;
       use_remote = true;
     }
 
-    if (use_remote) {
-      if (provider_config.model.empty()) {
+    if (use_remote && (spec.provider == "llamacpp" || spec.provider == "llama.cpp")) {
+      LlamaCppConfig llama;
+      llama.model_path = spec.model;  // `--model` is the GGUF path for in-process.
+      model = std::make_shared<LlamaCppProvider>(std::move(llama));
+      std::cerr << "using provider 'llama.cpp' (in-process)\n";
+    } else if (use_remote) {
+      if (spec.model.empty()) {
         std::cerr << "error: a model name is required (pass --model)\n";
         return EXIT_FAILURE;
       }
 #if defined(FREECODER_HAVE_CURL)
       http = std::make_unique<CurlHttpClient>();
-      model = std::make_unique<OpenAICompatibleProvider>(provider_config, *http, client.bus_ptr());
-      std::cerr << "using provider '" << provider_config.id << "' at "
-                << provider_config.completions_url() << "\n";
+      const ModelRegistry registry = ModelRegistry::with_defaults();
+      auto built = make_provider_with_fallbacks(spec, registry, *http, client.bus_ptr(),
+                                                options.no_fallback ? 0 : 2);
+      if (!built) {
+        std::cerr << "error: " << built.error().message() << "\n";
+        return EXIT_FAILURE;
+      }
+      model = std::move(*built);
+      std::cerr << "using provider '" << model->id() << "' (model '" << spec.model << "')\n";
 #else
       std::cerr << "error: this build was compiled without libcurl support\n";
       return EXIT_FAILURE;
 #endif
     } else {
-      model = std::make_unique<MockModel>();
+      model = std::make_shared<MockModel>();
     }
   }
 
@@ -309,6 +334,10 @@ int main(int argc, char** argv) {
       provider.model = args[++i];
       continue;
     }
+    if (arg == "--no-fallback") {
+      provider.no_fallback = true;
+      continue;
+    }
     positionals.push_back(arg);
   }
   if (const char* dir = std::getenv("FREECODER_PLUGIN_DIR"); dir != nullptr) {
@@ -330,8 +359,20 @@ int main(int argc, char** argv) {
     }
   }
   if (provider.api_key.empty()) {
-    const char* key = provider.provider == "openrouter" ? std::getenv("OPENROUTER_API_KEY")
-                                                        : std::getenv("FREECODER_API_KEY");
+    const char* key = nullptr;
+    if (provider.provider == "openrouter") {
+      key = std::getenv("OPENROUTER_API_KEY");
+    } else if (provider.provider == "anthropic") {
+      key = std::getenv("ANTHROPIC_API_KEY");
+    } else {
+      key = std::getenv("FREECODER_API_KEY");
+      if (key == nullptr) {
+        key = std::getenv("OPENROUTER_API_KEY");
+      }
+      if (key == nullptr) {
+        key = std::getenv("ANTHROPIC_API_KEY");
+      }
+    }
     if (key != nullptr) {
       provider.api_key = key;
     }
@@ -374,6 +415,9 @@ int main(int argc, char** argv) {
     }
     if (first == "tools") {
       return command_tools(*client);
+    }
+    if (first == "models") {
+      return command_models();
     }
     if (first == "call") {
       return command_call(*client, rest);

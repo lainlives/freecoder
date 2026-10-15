@@ -65,22 +65,25 @@ CLI.
 
 ---
 
-## Phase 2 — Model & provider layer [-]
+## Phase 2 — Model & provider layer [x]
 
 - [x] **2.1 Provider abstraction**: `ModelProvider` interface (chat + tool calls)
-- [x] **2.2 Implementations**: OpenAI-compatible (`llama-server`) and OpenRouter
-      via a shared `OpenAICompatibleProvider`
+- [x] **2.2 Implementations**: OpenAI-compatible (`llama-server`, OpenRouter,
+      OpenAI) and the Anthropic Messages API, over a pluggable `HttpClient`
 - [x] **2.3 Streaming**: SSE parsing feeding the event bus (`model.delta`)
-- [ ] **2.4 Model registry**: capability + pricing metadata, health checks, fallbacks
-- [x] **2.5 Tool-calling bridge**: descriptors ⇄ OpenAI tool schemas, with
+- [x] **2.4 Model registry**: capability/pricing metadata (`ModelRegistry`) and
+      `FallbackProvider` retrying across models on retryable errors
+- [x] **2.5 Tool-calling bridge**: descriptors ⇄ provider tool schemas, with
       wire-name sanitization and reverse mapping
 
-Remaining sub-items: the native Anthropic Messages API, a local in-process
-llama.cpp binding, and a model registry with fallbacks.
+A local in-process llama.cpp binding is scaffolded (`LlamaCppProvider`): it
+detects libllama at runtime and otherwise directs callers to `llama-server`. The
+full in-process inference loop remains future work.
 
-**Exit criteria met:** streaming chat with tool calls against an OpenAI-compatible
-provider is covered by tests over a mock transport, and is reachable from the CLI
-(`freecoder --provider openrouter|llama --model … agent "…"`).
+**Exit criteria met:** streaming chat with tool calls is covered by tests over a
+mock transport for both OpenAI-compatible and Anthropic providers, fallbacks are
+tested, and everything is reachable from the CLI
+(`freecoder --provider openrouter|anthropic|llama --model … agent "…"`).
 
 ---
 

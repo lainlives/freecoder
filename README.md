@@ -37,10 +37,11 @@ teams that want:
   a message/model-provider abstraction, and a SQLite-backed session store with
   context-window accounting.
 
-A model-and-tool conversation runs end-to-end (see `freecoder agent`), and
-**Phase 2** providers are landing: an OpenAI-compatible provider covers
-llama.cpp's `llama-server`, OpenRouter and OpenAI, with SSE streaming and tool
-calling. See [`docs/PROVIDERS.md`](docs/PROVIDERS.md).
+A model-and-tool conversation runs end-to-end, and **Phase 2** is complete:
+providers for OpenAI-compatible endpoints (llama.cpp's `llama-server`,
+OpenRouter, OpenAI) and the Anthropic Messages API, SSE streaming with tool
+calling, and a model registry with automatic fallbacks. See
+[`docs/PROVIDERS.md`](docs/PROVIDERS.md).
 
 ## Layout
 
@@ -129,6 +130,10 @@ freecoder agent "reverse this text"
 # ...or against a real provider
 freecoder --provider llama --endpoint http://127.0.0.1:8080/v1 --model local agent "hi"
 freecoder --provider openrouter --model openai/gpt-4o-mini agent "hi"
+freecoder --provider anthropic --model claude-3-5-sonnet-latest agent "hi"
+
+# List known models with capability/pricing metadata
+freecoder models
 
 # Start the engine (loads plugins, initializes them)
 freecoder --plugin build/out/lib run

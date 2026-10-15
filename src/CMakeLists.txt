@@ -84,6 +84,10 @@ add_library(freecoder_agent STATIC
   agent/session.cpp
   agent/transport.cpp
   agent/openai_compat.cpp
+  agent/anthropic.cpp
+  agent/registry.cpp
+  agent/provider.cpp
+  agent/llama_cpp.cpp
 )
 add_library(freecoder::agent ALIAS freecoder_agent)
 
@@ -97,6 +101,7 @@ target_link_libraries(freecoder_agent
   PRIVATE
     freecoder::warnings
     freecoder::sanitizers
+    ${CMAKE_DL_LIBS}
 )
 target_compile_features(freecoder_agent PUBLIC cxx_std_23)
 set_target_properties(freecoder_agent PROPERTIES POSITION_INDEPENDENT_CODE ON)
