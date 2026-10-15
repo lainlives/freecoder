@@ -95,6 +95,13 @@ class Client {
   /// provider and sampling settings at runtime.
   void merge_config(const nlohmann::json& overlay);
 
+  /// Persist the given dotted config keys into the project config file
+  /// (`freecoder.json`/`.jsonc` in the project root; `freecoder.jsonc` is
+  /// created when none exists). Existing file content is preserved. Returns
+  /// the path written via `written`.
+  core::Status persist_config(const std::vector<std::string>& keys,
+                              std::filesystem::path* written = nullptr);
+
   /// Ensure the session store exists. Idempotent.
   core::Status ensure_session_store();
 

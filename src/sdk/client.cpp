@@ -1,6 +1,8 @@
 #include "freecoder/sdk/client.hpp"
 
+#include <fstream>
 #include <memory>
+#include <sstream>
 #include <string>
 #include <utility>
 #include <vector>
@@ -167,6 +169,83 @@ const core::Config& Client::config() const noexcept {
 
 void Client::merge_config(const nlohmann::json& overlay) {
   config_.merge(overlay);
+}
+
+namespace {
+
+/// Assign `value` at the dotted `path`, creating intermediate objects.
+void set_nested(nlohmann::json& target, const std::string& path, nlohmann::json value) {
+  const auto dot = path.find('.');
+  if (dot == std::string::npos) {
+    target[path] = std::move(value);
+    return;
+  }
+  const std::string head = path.substr(0, dot);
+  const std::string rest = path.substr(dot + 1);
+  if (!target.contains(head) || !target[head].is_object()) {
+    target[head] = nlohmann::json::object();
+  }
+  set_nested(target[head], rest, std::move(value));
+}
+
+}  // namespace
+
+core::Status Client::persist_config(const std::vector<std::string>& keys,
+                                    std::filesystem::path* written) {
+  namespace fs = std::filesystem;
+
+  // Prefer an existing config file so the loader keeps reading our changes.
+  fs::path path;
+  for (const char* name : {"freecoder.json", "freecoder.jsonc", "config.json", "config.jsonc"}) {
+    const auto candidate = options_.project_root / name;
+    std::error_code ec;
+    if (fs::is_regular_file(candidate, ec)) {
+      path = candidate;
+      break;
+    }
+  }
+  if (path.empty()) {
+    path = options_.project_root / "freecoder.jsonc";
+  }
+
+  nlohmann::json document = nlohmann::json::object();
+  std::error_code ec;
+  if (fs::exists(path, ec)) {
+    std::ifstream input(path, std::ios::binary);
+    if (input) {
+      std::ostringstream buffer;
+      buffer << input.rdbuf();
+      try {
+        document = nlohmann::json::parse(buffer.str(), nullptr, /*allow_exceptions=*/true,
+                                         /*ignore_comments=*/true);
+      } catch (const nlohmann::json::parse_error& e) {
+        return core::fail(core::ErrorCode::InvalidArgument,
+                          "cannot update " + path.string() + ": " + e.what());
+      }
+    }
+  }
+  if (!document.is_object()) {
+    document = nlohmann::json::object();
+  }
+
+  for (const auto& key : keys) {
+    if (auto value = config_.find(key)) {
+      set_nested(document, key, *value);
+    }
+  }
+
+  std::ofstream output(path, std::ios::binary | std::ios::trunc);
+  if (!output) {
+    return core::fail(core::ErrorCode::Unavailable, "cannot write " + path.string());
+  }
+  output << document.dump(2) << "\n";
+  if (!output) {
+    return core::fail(core::ErrorCode::Internal, "failed writing " + path.string());
+  }
+  if (written != nullptr) {
+    *written = path;
+  }
+  return {};
 }
 
 core::Status Client::ensure_session_store() {
