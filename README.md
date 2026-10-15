@@ -27,10 +27,18 @@ teams that want:
 
 ## Status
 
-**Early framework (v0.1.0).** Phase 0 of the [port plan](docs/PORT_PLAN.md) is
-complete: the build system, core primitives, plugin API, SDK façade, example
-plugin, and a passing test suite are in place. The engine is a working skeleton,
-not yet a full agent.
+**Early framework (v0.1.0).** Phases 0 and 1 of the
+[port plan](docs/PORT_PLAN.md) are complete:
+
+- **Phase 0** — build system, core primitives, plugin API, SDK façade, example
+  plugin, passing test suite.
+- **Phase 1** — async runtime (scheduler, futures, cancellation), the agent
+  loop (state machine, step budget, per-step/tool timeouts, tool-call feedback),
+  a message/model-provider abstraction, and a SQLite-backed session store with
+  context-window accounting.
+
+A model-and-tool conversation now runs end-to-end (see `freecoder agent`); a
+real network model provider and server transports are future phases.
 
 ## Layout
 
@@ -111,6 +119,10 @@ freecoder --plugin build/out/lib tools
 # Invoke a tool
 freecoder --plugin build/out/lib call echo.reverse '{"text":"freecoder"}'
 # -> { "text": "redoceerf" }
+
+# Run the agent loop with a built-in mock model (no API key required)
+freecoder agent "reverse this text"
+# -> assistant calls core.echo, receives the result, then finishes
 
 # Start the engine (loads plugins, initializes them)
 freecoder --plugin build/out/lib run

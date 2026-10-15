@@ -6,12 +6,16 @@ add_executable(freecoder_tests
   core/error_test.cpp
   core/event_bus_test.cpp
   core/config_test.cpp
+  core/async_test.cpp
   plugin/registry_test.cpp
+  agent/agent_test.cpp
+  agent/session_test.cpp
 )
 
 target_link_libraries(freecoder_tests
   PRIVATE
     freecoder::sdk
+    freecoder::agent
     freecoder::plugin
     freecoder::core
     GTest::gtest

@@ -39,25 +39,29 @@ build/out/lib tools` lists both a built-in and a dynamically loaded tool.
 
 ---
 
-## Phase 1 — Agent runtime [ ]
+## Phase 1 — Agent runtime [x]
 
 Goal: a working agent loop over the tool API.
 
-- [ ] **1.1 Async runtime**
-  - [ ] Task scheduler / thread pool (`core/scheduler`)
-  - [ ] Future/promise type used by tool invocation
-  - [ ] Cooperative cancellation token wired through `ToolContext`
-- [ ] **1.2 Agent loop**
-  - [ ] Agent state machine (idle → planning → acting → observing → done)
-  - [ ] Step budget, timeouts, and circuit breakers per step
-  - [ ] Tool-call parsing and result feedback into the loop
-- [ ] **1.3 Session store**
-  - [ ] Message/part model persisted to SQLite
-  - [ ] Event log replay for resumable sessions
-  - [ ] Context window accounting and truncation
+- [x] **1.1 Async runtime**
+  - [x] Task scheduler / thread pool (`core/scheduler.hpp`)
+  - [x] Future/promise type used by tool invocation (`core/future.hpp`)
+  - [x] Cooperative cancellation token (`core/cancellation.hpp`), wired through
+        `ToolContext`
+- [x] **1.2 Agent loop**
+  - [x] Agent state machine (idle → planning → acting → observing → done)
+  - [x] Step budget, per-step and per-tool timeouts, optional stop-on-error
+  - [x] Tool-call parsing and result feedback into the loop
+- [x] **1.3 Session store**
+  - [x] Message/part model persisted to SQLite (`agent/session.hpp`)
+  - [x] Event log replay for sessions
+  - [x] Context window accounting and truncation (`estimate_tokens`,
+        `truncate_messages`)
 
-**Exit criteria:** given a prompt and a mock model, the agent completes a tool
-call end-to-end and persists the session.
+**Exit criteria met:** the test suite drives a prompt through a scripted model,
+executes a tool call end-to-end, and verifies the transcript is persisted to the
+session store. `freecoder agent "<prompt>"` demonstrates the same loop from the
+CLI.
 
 ---
 

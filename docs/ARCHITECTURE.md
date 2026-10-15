@@ -61,7 +61,23 @@ and UI, and so third parties can extend it through a narrow, stable interface.
 `Client` owns the config, event bus, tool registry and plugin manager, and
 exposes a small stable API: `create`, `start`, `stop`, `call_tool`, plus
 accessors. It is non-copyable and non-movable so that the plugin manager's
-references remain valid for its lifetime.
+references remain valid for its lifetime. `run_agent()` wires a model provider
+to the client's tools and persists the transcript to a session store.
+
+### `agent` — runtime (Phase 1)
+
+- **async core** (`core/`): a `Scheduler` thread pool, `Future`/`Promise` with
+  timeouts, and a `CancellationToken` shared between sources and tokens.
+- **message / model** — `Message`/`Part` (text, tool call, tool result) with
+  JSON round-tripping, and a `ModelProvider` interface with a `ScriptedModel`
+  for tests and local development.
+- **agent** — the loop: Planning → `ModelProvider::generate` → Acting (invoke
+  tools) → Observing → repeat, until the model stops requesting tools or the
+  step budget is exhausted. Per-step and per-tool timeouts are enforced by
+  running calls on the scheduler. `estimate_tokens` / `truncate_messages`
+  provide context-window accounting.
+- **session** — SQLite-backed persistence of sessions, messages, and the event
+  log, with an in-memory fallback when built without SQLite.
 
 ## Key invariants
 

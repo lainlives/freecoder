@@ -5,7 +5,9 @@
 # --- Core: errors, events, config, logging ----------------------------------
 add_library(freecoder_core STATIC
   core/error.cpp
+  core/cancellation.cpp
   core/event_bus.cpp
+  core/scheduler.cpp
   core/log.cpp
   core/config.cpp
 )
@@ -74,6 +76,29 @@ target_link_libraries(freecoder_plugin
 target_compile_features(freecoder_plugin PUBLIC cxx_std_23)
 set_target_properties(freecoder_plugin PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+# --- Agent runtime -----------------------------------------------------------
+add_library(freecoder_agent STATIC
+  agent/message.cpp
+  agent/model.cpp
+  agent/agent.cpp
+  agent/session.cpp
+)
+add_library(freecoder::agent ALIAS freecoder_agent)
+
+target_include_directories(freecoder_agent
+  PUBLIC
+    "$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>"
+    "$<INSTALL_INTERFACE:include>"
+)
+target_link_libraries(freecoder_agent
+  PUBLIC freecoder::plugin freecoder::core
+  PRIVATE
+    freecoder::warnings
+    freecoder::sanitizers
+)
+target_compile_features(freecoder_agent PUBLIC cxx_std_23)
+set_target_properties(freecoder_agent PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 # --- SDK façade --------------------------------------------------------------
 if(FREECODER_BUILD_SDK)
   add_library(freecoder_sdk STATIC
@@ -88,7 +113,7 @@ if(FREECODER_BUILD_SDK)
       "$<INSTALL_INTERFACE:include>"
   )
   target_link_libraries(freecoder_sdk
-    PUBLIC freecoder::plugin
+    PUBLIC freecoder::agent
     PRIVATE
       freecoder::warnings
       freecoder::sanitizers
@@ -103,6 +128,7 @@ if(FREECODER_BUILD_CLI)
   target_link_libraries(freecoder
     PRIVATE
       freecoder::sdk
+      freecoder::agent
       freecoder::plugin
       freecoder::core
       freecoder::warnings

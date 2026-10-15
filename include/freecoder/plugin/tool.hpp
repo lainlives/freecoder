@@ -1,6 +1,5 @@
 #pragma once
 
-#include <atomic>
 #include <functional>
 #include <memory>
 #include <nlohmann/json.hpp>
@@ -8,6 +7,7 @@
 #include <utility>
 #include <vector>
 
+#include "freecoder/core/cancellation.hpp"
 #include "freecoder/core/event_bus.hpp"
 #include "freecoder/core/result.hpp"
 
@@ -24,12 +24,10 @@ namespace freecoder::plugin {
 struct ToolContext {
   const core::Config* config = nullptr;
   std::shared_ptr<core::EventBus> bus;
-  std::atomic_bool* cancelled = nullptr;
+  core::CancellationToken cancellation{};
 
   /// Cooperative cancellation check; long-running tools should poll this.
-  [[nodiscard]] bool is_cancelled() const noexcept {
-    return cancelled != nullptr && cancelled->load(std::memory_order_relaxed);
-  }
+  [[nodiscard]] bool is_cancelled() const noexcept { return cancellation.is_cancelled(); }
 
   /// Publish an event on the ambient bus, if one is attached.
   void emit(std::string topic, nlohmann::json payload) const;

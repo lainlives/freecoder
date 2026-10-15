@@ -5,11 +5,17 @@
 #include <nlohmann/json.hpp>
 #include <optional>
 #include <string_view>
+#include <vector>
 
+#include "freecoder/agent/agent.hpp"
+#include "freecoder/agent/message.hpp"
+#include "freecoder/agent/model.hpp"
+#include "freecoder/agent/session.hpp"
 #include "freecoder/core/config.hpp"
 #include "freecoder/core/event_bus.hpp"
 #include "freecoder/core/log.hpp"
 #include "freecoder/core/result.hpp"
+#include "freecoder/core/scheduler.hpp"
 #include "freecoder/plugin/manager.hpp"
 #include "freecoder/plugin/registry.hpp"
 
@@ -19,6 +25,7 @@ namespace freecoder::sdk {
 struct ClientOptions {
   std::filesystem::path project_root = std::filesystem::current_path();
   std::optional<std::filesystem::path> plugin_dir{};
+  std::optional<std::filesystem::path> session_db{};  ///< SQLite session file.
   bool load_plugins = true;
   core::Log::Level log_level = core::Log::Level::Info;
 };
@@ -47,8 +54,20 @@ class Client {
   core::Status stop();
 
   /// Invoke a registered tool by id.
-  [[nodiscard]] core::Result<plugin::ToolResult> call_tool(std::string_view id,
-                                                           const nlohmann::json& input);
+  [[nodiscard]] core::Result<plugin::ToolResult> call_tool(
+      std::string_view id, const nlohmann::json& input, core::CancellationToken cancellation = {});
+
+  /// Run an agent loop over this client's tools and configuration.
+  ///
+  /// A session is created automatically (and `config.session_id` filled in) if
+  /// the caller does not supply one.
+  [[nodiscard]] core::Result<agent::AgentRun> run_agent(agent::ModelProvider& model,
+                                                        std::vector<agent::Message> initial,
+                                                        agent::AgentConfig config,
+                                                        core::CancellationToken cancellation = {});
+
+  /// The client's session store (created lazily; never null after first use).
+  [[nodiscard]] agent::SessionStore* session_store() noexcept { return session_.get(); }
 
   // -- Accessors -------------------------------------------------------------
   [[nodiscard]] core::EventBus& bus() noexcept;
@@ -60,11 +79,15 @@ class Client {
  private:
   explicit Client(ClientOptions options);
 
+  core::Status ensure_session_store();
+
   ClientOptions options_;
   core::Config config_;
   std::shared_ptr<core::EventBus> bus_;
   plugin::ToolRegistry tools_;
   std::unique_ptr<plugin::PluginManager> plugins_;
+  std::unique_ptr<core::Scheduler> scheduler_;
+  std::unique_ptr<agent::SessionStore> session_;
   bool running_ = false;
 };
 

@@ -27,6 +27,8 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     -Wformat=2
     -Wundef
     -Wnull-dereference
+    # Designated initializers intentionally omit trailing members.
+    -Wno-missing-field-initializers
   )
 
   if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")

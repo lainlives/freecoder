@@ -65,13 +65,13 @@ core::Status Client::stop() {
   return status;
 }
 
-core::Result<plugin::ToolResult> Client::call_tool(std::string_view id,
-                                                   const nlohmann::json& input) {
+core::Result<plugin::ToolResult> Client::call_tool(std::string_view id, const nlohmann::json& input,
+                                                   core::CancellationToken cancellation) {
   auto tool = tools_.find(id);
   if (!tool) {
     return core::fail(core::ErrorCode::NotFound, "unknown tool: " + std::string(id));
   }
-  plugin::ToolContext ctx{&config_, bus_, nullptr};
+  plugin::ToolContext ctx{&config_, bus_, std::move(cancellation)};
   return tool->invoke(input, ctx);
 }
 
@@ -86,6 +86,62 @@ plugin::PluginManager& Client::plugins() noexcept {
 }
 const core::Config& Client::config() const noexcept {
   return config_;
+}
+
+core::Status Client::ensure_session_store() {
+  if (session_) {
+    return {};
+  }
+  if (options_.session_db) {
+    auto store = agent::SessionStore::open(*options_.session_db);
+    if (!store) {
+      return std::unexpected(store.error());
+    }
+    session_ = std::move(*store);
+  } else {
+    session_ = agent::SessionStore::in_memory();
+  }
+  return {};
+}
+
+core::Result<agent::AgentRun> Client::run_agent(agent::ModelProvider& model,
+                                                std::vector<agent::Message> initial,
+                                                agent::AgentConfig config,
+                                                core::CancellationToken cancellation) {
+  if (!running_) {
+    auto started = start();
+    if (!started) {
+      return std::unexpected(started.error());
+    }
+  }
+
+  auto session_status = ensure_session_store();
+  if (!session_status) {
+    return std::unexpected(session_status.error());
+  }
+
+  if (config.session_id.empty() && session_ != nullptr) {
+    auto created = session_->create_session({{"model", config.model}});
+    if (!created) {
+      return std::unexpected(created.error());
+    }
+    config.session_id = *created;
+  }
+
+  if (!scheduler_) {
+    scheduler_ = std::make_unique<core::Scheduler>();
+  }
+
+  agent::AgentDependencies deps;
+  deps.model = &model;
+  deps.tools = &tools_;
+  deps.config = &config_;
+  deps.bus = bus_;
+  deps.scheduler = scheduler_.get();
+  deps.session = session_.get();
+
+  agent::Agent agent(std::move(deps));
+  return agent.run(std::move(initial), config, cancellation);
 }
 
 }  // namespace freecoder::sdk

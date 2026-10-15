@@ -22,7 +22,8 @@ void print_usage(std::ostream& out) {
       << "  info                 Show version, config sources and tool count\n"
       << "  tools                List registered tools\n"
       << "  call <id> [json]     Invoke a tool with a JSON input object\n"
-      << "  run [--plugin DIR]  Start the engine (loads plugins) and idle\n\n"
+      << "  agent <prompt>       Run the agent loop with a built-in mock model\n"
+      << "  run [--plugin DIR]   Start the engine (loads plugins) and idle\n\n"
       << "Options:\n"
       << "  -h, --help           Show this help\n"
       << "  -v, --version        Show version\n";
@@ -114,6 +115,89 @@ int command_run(freecoder::sdk::Client& client) {
   return EXIT_SUCCESS;
 }
 
+/// A deterministic model for the CLI demo: it calls a tool on the first turn,
+/// then reports completion. No API key or network required.
+class MockModel final : public freecoder::agent::ModelProvider {
+ public:
+  [[nodiscard]] std::string_view id() const noexcept override { return "mock"; }
+
+  [[nodiscard]] freecoder::core::Result<freecoder::agent::GenerateResponse> generate(
+      const freecoder::agent::GenerateRequest& request,
+      freecoder::core::CancellationToken) override {
+    using namespace freecoder::agent;
+
+    bool has_tool_result = false;
+    std::string last_user_text;
+    for (const auto& message : request.messages) {
+      if (message.role == Role::User) {
+        last_user_text = message.text();
+      }
+      if (message.role == Role::Tool) {
+        has_tool_result = true;
+      }
+    }
+
+    GenerateResponse response;
+    if (!has_tool_result && !request.tools.empty()) {
+      const std::string& tool_id = request.tools.front().id;
+      response.message = Message::assistant(
+          {Part::make_tool_call("call_1", tool_id, {{"text", last_user_text}})}, "mock");
+      response.finish_reason = FinishReason::ToolCalls;
+      return response;
+    }
+
+    const std::string summary =
+        has_tool_result ? "Completed the requested tool call." : "No tools were available.";
+    response.message = Message::assistant({Part::make_text(summary)}, "mock");
+    response.finish_reason = FinishReason::Stop;
+    return response;
+  }
+};
+
+int command_agent(freecoder::sdk::Client& client, const std::vector<std::string>& args) {
+  using namespace freecoder::agent;
+
+  const std::string prompt = args.empty() ? "hello from freecoder" : args.front();
+  MockModel model;
+
+  AgentConfig config;
+  config.model = "mock";
+  config.max_steps = 8;
+
+  std::vector<Message> initial{Message::text_message(Role::User, prompt)};
+
+  auto run = client.run_agent(model, std::move(initial), config);
+  if (!run) {
+    std::cerr << "error: " << run.error().message() << "\n";
+    return EXIT_FAILURE;
+  }
+
+  std::cout << "state:   " << to_string(run->state) << "\n"
+            << "steps:   " << run->steps << "\n"
+            << "session: " << run->session_id << "\n\n";
+
+  for (const auto& message : run->transcript) {
+    std::cout << "- " << to_string(message.role) << ": ";
+    if (!message.text().empty()) {
+      std::cout << message.text();
+    }
+    for (const auto& call : message.tool_calls()) {
+      std::cout << "[tool_call " << call.name << " " << call.arguments.dump() << "]";
+    }
+    for (const auto& part : message.parts) {
+      if (part.kind == Part::Kind::ToolResult) {
+        std::cout << "[tool_result " << part.tool_name << " " << part.result.dump()
+                  << (part.is_error ? " ERROR" : "") << "]";
+      }
+    }
+    std::cout << "\n";
+  }
+  if (!run->error.empty()) {
+    std::cout << "\nerror: " << run->error << "\n";
+  }
+  return run->ok() ? EXIT_SUCCESS : EXIT_FAILURE;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -180,6 +264,9 @@ int main(int argc, char** argv) {
     }
     if (first == "call") {
       return command_call(*client, rest);
+    }
+    if (first == "agent") {
+      return command_agent(*client, rest);
     }
     if (first == "run") {
       return command_run(*client);

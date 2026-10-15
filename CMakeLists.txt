@@ -73,4 +73,4 @@ endif()
 
 # ---- Summary ---------------------------------------------------------------
 include(FeatureSummary)
-print_enabled_features()
+feature_summary(WHAT ENABLED_FEATURES DESCRIPTION "Enabled features:")

@@ -68,6 +68,9 @@ The warning policy lives in `cmake/CompilerWarnings.cmake`. CI builds should set
 | Events          | `core/event.hpp`, `core/event_bus.hpp` | pub/sub bus, `Event`, `Subscription` |
 | Config          | `core/config.hpp`                  | layered JSON/JSONC + env config      |
 | Logging         | `core/log.hpp`                     | spdlog facade                        |
+| Async           | `core/scheduler.hpp`, `core/future.hpp`, `core/cancellation.hpp` | thread pool, futures, cancellation |
+| Agent           | `agent/agent.hpp`, `agent/model.hpp`, `agent/message.hpp` | agent loop, providers, messages |
+| Sessions        | `agent/session.hpp`                | SQLite persistence + event log       |
 | Tools           | `plugin/tool.hpp`                  | `ITool`, `ToolDescriptor`, `ToolContext` |
 | Plugins         | `plugin/plugin.hpp`, `plugin/context.hpp` | `IPlugin`, lifecycle metadata  |
 | Registry        | `plugin/registry.hpp`              | thread-safe `ToolRegistry`           |
@@ -93,7 +96,7 @@ Conventional Commits: `feat:`, `fix:`, `docs:`, `test:`, `build:`, `refactor:`,
 
 ## Roadmap
 
-The multi-phase plan lives in [`docs/PORT_PLAN.md`](docs/PORT_PLAN.md). Phase 0
-(build system, core primitives, plugin API, SDK façade, tests) is complete.
-Next: a real agent loop, session store, model/provider layer, and network
-transports.
+The multi-phase plan lives in [`docs/PORT_PLAN.md`](docs/PORT_PLAN.md). Phases 0
+(build system, core primitives, plugin API, SDK façade, tests) and 1 (async
+runtime, agent loop, session store) are complete. Next: real model providers and
+network transports.
