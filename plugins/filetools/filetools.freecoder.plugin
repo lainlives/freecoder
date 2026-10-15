@@ -1,0 +1,10 @@
+{
+  "id": "dev.freecoder.filetools",
+  "name": "File Tools",
+  "version": "0.1.0",
+  "author": "freecoder",
+  "description": "Filesystem tools: read, write, list and existence checks.",
+  "library": "filetools.so",
+  "capabilities": ["fs"],
+  "dependencies": []
+}
