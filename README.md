@@ -152,6 +152,10 @@ freecoder --server http://127.0.0.1:8787 events '*'
 freecoder tui
 freecoder --server http://127.0.0.1:8787 tui
 
+# Multi-turn session (context persists across calls)
+freecoder --session-db /tmp/freecoder.db agent "My name is Ada."            # prints session id
+freecoder --session-db /tmp/freecoder.db --session <id> agent "What is my name?"
+
 # Start the engine (loads plugins, initializes them)
 freecoder --plugin build/out/lib run
 ```

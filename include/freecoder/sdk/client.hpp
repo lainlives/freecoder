@@ -68,6 +68,12 @@ class Client {
                                                         agent::AgentConfig config,
                                                         core::CancellationToken cancellation = {});
 
+  /// Continue an existing session with a new user turn. The prior conversation
+  /// is loaded from the session store so the model sees earlier context.
+  [[nodiscard]] core::Result<agent::AgentRun> continue_session(
+      agent::ModelProvider& model, const std::string& session_id, std::string prompt,
+      agent::AgentConfig config, core::CancellationToken cancellation = {});
+
   /// The client's session store, creating it on first use if necessary.
   [[nodiscard]] agent::SessionStore* session_store() noexcept {
     if (!session_) {

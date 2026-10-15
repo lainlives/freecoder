@@ -4,14 +4,17 @@
 
 #include <algorithm>
 #include <chrono>
+#include <mutex>
 #include <string>
 #include <thread>
+#include <vector>
 
 #include "freecoder/agent/model.hpp"
 #include "freecoder/agent/session.hpp"
 #include "freecoder/core/scheduler.hpp"
 #include "freecoder/plugin/registry.hpp"
 #include "freecoder/plugin/tool.hpp"
+#include "freecoder/sdk/client.hpp"
 
 namespace freecoder::agent {
 namespace {
@@ -240,6 +243,74 @@ TEST(Context, NoTruncationWhenWithinBudget) {
   std::vector<Message> messages{Message::text_message(Role::User, "short")};
   auto trimmed = truncate_messages(messages, 1000);
   EXPECT_EQ(trimmed.size(), messages.size());
+}
+
+// --- Multi-turn sessions -----------------------------------------------------
+
+/// Records the message list of every request so continuity can be asserted.
+class CapturingModel final : public ModelProvider {
+ public:
+  [[nodiscard]] std::string_view id() const noexcept override { return "capture"; }
+
+  [[nodiscard]] core::Result<GenerateResponse> generate(const GenerateRequest& request,
+                                                        core::CancellationToken) override {
+    std::lock_guard lock(mutex_);
+    requests_.push_back(request.messages);
+    GenerateResponse response;
+    response.message = Message::assistant({Part::make_text("ok")}, "capture");
+    return response;
+  }
+
+  [[nodiscard]] std::vector<std::vector<Message>> requests() const {
+    std::lock_guard lock(mutex_);
+    return requests_;
+  }
+
+ private:
+  mutable std::mutex mutex_;
+  std::vector<std::vector<Message>> requests_;
+};
+
+TEST(Session, ContinuesAcrossTurns) {
+  auto created = sdk::Client::create(sdk::ClientOptions{.load_plugins = false});
+  ASSERT_TRUE(created.has_value());
+  auto client = std::move(*created);
+  (void)client->start();
+
+  auto session = client->session_store()->create_session();
+  ASSERT_TRUE(session.has_value());
+
+  CapturingModel model;
+  AgentConfig config;
+  config.model = "capture";
+
+  auto first = client->continue_session(model, *session, "my name is Ada", config);
+  ASSERT_TRUE(first.has_value()) << first.error().message();
+  auto second = client->continue_session(model, *session, "what is my name?", config);
+  ASSERT_TRUE(second.has_value()) << second.error().message();
+
+  const auto requests = model.requests();
+  ASSERT_EQ(requests.size(), 2U);
+  ASSERT_EQ(requests[0].size(), 1U);
+  // The second request must carry the first exchange as context.
+  EXPECT_GT(requests[1].size(), requests[0].size());
+  bool saw_user = false;
+  bool saw_assistant = false;
+  for (const auto& message : requests[1]) {
+    if (message.role == Role::User && message.text() == "my name is Ada") {
+      saw_user = true;
+    }
+    if (message.role == Role::Assistant && message.text() == "ok") {
+      saw_assistant = true;
+    }
+  }
+  EXPECT_TRUE(saw_user);
+  EXPECT_TRUE(saw_assistant);
+
+  // The store holds exactly the two exchanges (no duplicated prior turns).
+  auto stored = client->session_store()->messages(*session);
+  ASSERT_TRUE(stored.has_value());
+  EXPECT_EQ(stored->size(), 4U);
 }
 
 }  // namespace

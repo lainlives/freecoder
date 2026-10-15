@@ -28,6 +28,9 @@ freecoder --server http://127.0.0.1:8787 --token "$TOKEN" tui
 - **Ctrl-C** quits; **Ctrl-D** quits when the input is empty.
 - Only one run happens at a time; the title shows `*` while busy.
 
+Each TUI run keeps a single session, so earlier turns remain in context for
+follow-up prompts (against a local engine or a remote server).
+
 ## Design
 
 The UI is split so the interesting parts are testable without a terminal:

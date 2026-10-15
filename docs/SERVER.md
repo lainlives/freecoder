@@ -64,6 +64,31 @@ freecoder --server http://127.0.0.1:8787 events session.*   # stream live events
 
 Many clients can connect to the same server concurrently.
 
+## Multi-turn sessions
+
+A session carries conversation context between requests, so the model sees
+earlier turns. Pass `session_id` to `/v1/agent/run`, or use `--session` on the
+CLI. The server persists sessions (and, when configured, to a SQLite file):
+
+```bash
+freecoder serve --port 8787                       # in-memory sessions
+# or persist to disk:
+freecoder --session-db freecoder.db serve --port 8787
+```
+
+```bash
+# First turn creates a session and prints its id
+freecoder --server http://127.0.0.1:8787 agent "My name is Ada."
+# session: ses_...
+
+# Continue it
+freecoder --server http://127.0.0.1:8787 --session ses_... agent "What is my name?"
+```
+
+Locally (no server) the same applies with `--session-db PATH --session ID`. The
+`session_id` returned by `/v1/agent/run` is reused across turns; the response
+`transcript` is the whole conversation.
+
 ## HTTP API
 
 | Method | Path                       | Purpose                                  |

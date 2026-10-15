@@ -210,4 +210,27 @@ core::Result<agent::AgentRun> Client::run_agent(agent::ModelProvider& model,
   return agent.run(std::move(initial), config, cancellation);
 }
 
+core::Result<agent::AgentRun> Client::continue_session(agent::ModelProvider& model,
+                                                       const std::string& session_id,
+                                                       std::string prompt,
+                                                       agent::AgentConfig config,
+                                                       core::CancellationToken cancellation) {
+  auto status = ensure_session_store();
+  if (!status) {
+    return std::unexpected(status.error());
+  }
+
+  std::vector<agent::Message> initial;
+  if (session_ != nullptr && session_->has_session(session_id)) {
+    auto prior = session_->messages(session_id);
+    if (!prior) {
+      return std::unexpected(prior.error());
+    }
+    initial = std::move(*prior);
+  }
+  initial.push_back(agent::Message::text_message(agent::Role::User, std::move(prompt)));
+  config.session_id = session_id;
+  return run_agent(model, std::move(initial), config, cancellation);
+}
+
 }  // namespace freecoder::sdk

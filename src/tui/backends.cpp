@@ -78,6 +78,20 @@ class LocalBackend final : public Backend {
       return lines;
     }
 
+    if (session_id_.empty()) {
+      auto store = client_.session_store();
+      if (store == nullptr) {
+        lines.push_back("error: session store unavailable");
+        return lines;
+      }
+      auto created = store->create_session({{"source", "tui"}});
+      if (!created) {
+        lines.push_back("error: " + created.error().message());
+        return lines;
+      }
+      session_id_ = *created;
+    }
+
     auto bus = client_.bus_ptr();
     auto subscription = bus->subscribe("model.delta", [&](const core::Event& event) {
       if (event.payload.contains("text") && event.payload.at("text").is_string()) {
@@ -88,18 +102,18 @@ class LocalBackend final : public Backend {
     agent::AgentConfig config;
     config.model = model_;
     config.max_steps = 8;
-    std::vector<agent::Message> initial{agent::Message::text_message(agent::Role::User, prompt)};
 
-    auto result = client_.run_agent(*provider_, std::move(initial), config);
+    auto result = client_.continue_session(*provider_, session_id_, prompt, config);
     if (!result) {
       lines.push_back("error: " + result.error().message());
       return lines;
     }
     lines.push_back("· " + std::string(agent::to_string(result->state)) + "  (steps " +
                     std::to_string(result->steps) + ")");
-    for (const auto& message : result->transcript) {
-      append_message(lines, message);
+    for (std::size_t i = shown_; i < result->transcript.size(); ++i) {
+      append_message(lines, result->transcript[i]);
     }
+    shown_ = result->transcript.size();
     return lines;
   }
 
@@ -107,6 +121,8 @@ class LocalBackend final : public Backend {
   sdk::Client& client_;
   agent::ModelProvider* provider_;
   std::string model_;
+  std::string session_id_;
+  std::size_t shown_ = 0;
 };
 
 class RemoteBackend final : public Backend {
@@ -162,8 +178,19 @@ class RemoteBackend final : public Backend {
     });
     std::this_thread::sleep_for(std::chrono::milliseconds(100));
 
+    if (session_id_.empty()) {
+      auto created = client_.create_session({{"source", "tui"}});
+      if (!created) {
+        stop.cancel();
+        delta_thread.join();
+        return {"error: " + created.error().message()};
+      }
+      session_id_ = created->value("id", std::string{});
+    }
+
     json request;
     request["prompt"] = prompt;
+    request["session_id"] = session_id_;
     if (!model_.empty()) {
       request["model"] = model_;
     }
@@ -178,7 +205,9 @@ class RemoteBackend final : public Backend {
     }
     lines.push_back("· " + result->value("state", std::string{}) + "  (steps " +
                     std::to_string(result->value("steps", 0)) + ")");
-    for (const auto& message : result->value("transcript", json::array())) {
+    const json transcript = result->value("transcript", json::array());
+    for (std::size_t i = shown_; i < transcript.size(); ++i) {
+      const auto& message = transcript[i];
       std::string text;
       for (const auto& part : message.value("parts", json::array())) {
         if (part.value("kind", std::string{}) == "text") {
@@ -187,12 +216,15 @@ class RemoteBackend final : public Backend {
       }
       lines.push_back(message.value("role", std::string{}) + ": " + text);
     }
+    shown_ = transcript.size();
     return lines;
   }
 
  private:
   server::Client& client_;
   std::string model_;
+  std::string session_id_;
+  std::size_t shown_ = 0;
 };
 
 }  // namespace

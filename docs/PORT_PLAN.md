@@ -102,6 +102,8 @@ tested, and everything is reachable from the CLI
       (`server.token`, `--token`, or `FREECODER_SERVER_TOKEN`); `/health` exempt
 - [x] **3.6 TUI**: an interactive terminal surface (`freecoder tui`) driving the
       local engine or a remote server, with streaming output
+- [x] **3.7 Multi-turn sessions**: `Client::continue_session`, `session_id`
+      continuation on `/v1/agent/run`, and CLI `--session` / `--session-db`
 
 **Exit criteria met:** a remote client can list and invoke tools, run the agent,
 create sessions, and stream live events against one server, with optional bearer

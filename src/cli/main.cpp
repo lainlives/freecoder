@@ -65,7 +65,9 @@ void print_usage(std::ostream& out) {
       << "  --endpoint URL       Base URL for an OpenAI-compatible endpoint\n"
       << "  --api-key KEY        API key (or OPENROUTER_API_KEY / ANTHROPIC_API_KEY)\n"
       << "  --model NAME         Model name (or GGUF path for --provider llamacpp)\n"
-      << "  --no-fallback        Disable automatic model fallbacks\n";
+      << "  --no-fallback        Disable automatic model fallbacks\n"
+      << "  --session ID         Continue an existing session (multi-turn)\n"
+      << "  --session-db PATH    SQLite file for persistent sessions\n";
 }
 
 /// A tiny built-in tool so the CLI is useful before any plugin is loaded.
@@ -220,7 +222,7 @@ class MockModel final : public freecoder::agent::ModelProvider {
 };
 
 int command_agent(freecoder::sdk::Client& client, const std::vector<std::string>& args,
-                  const ProviderOptions& options) {
+                  const ProviderOptions& options, const std::string& session_id) {
   using namespace freecoder::agent;
 
   const std::string prompt = args.empty() ? "hello from freecoder" : args.front();
@@ -278,9 +280,10 @@ int command_agent(freecoder::sdk::Client& client, const std::vector<std::string>
   config.model = std::string(model->id());
   config.max_steps = 8;
 
-  std::vector<Message> initial{Message::text_message(Role::User, prompt)};
-
-  auto run = client.run_agent(*model, std::move(initial), config);
+  freecoder::core::Result<AgentRun> run =
+      session_id.empty()
+          ? client.run_agent(*model, {Message::text_message(Role::User, prompt)}, config)
+          : client.continue_session(*model, session_id, prompt, config);
   if (!run) {
     std::cerr << "error: " << run.error().message() << "\n";
     return EXIT_FAILURE;
@@ -381,11 +384,14 @@ int remote_call(freecoder::server::Client& client, const std::vector<std::string
 }
 
 int remote_agent(freecoder::server::Client& client, const std::vector<std::string>& args,
-                 const ProviderOptions& options) {
+                 const ProviderOptions& options, const std::string& session_id) {
   json request;
   request["prompt"] = args.empty() ? "hello from freecoder" : args.front();
   if (!options.model.empty()) {
     request["model"] = options.model;
+  }
+  if (!session_id.empty()) {
+    request["session_id"] = session_id;
   }
   auto run = client.run_agent(request);
   if (!run) {
@@ -621,6 +627,7 @@ int main(int argc, char** argv) {
   ProviderOptions provider;
   std::string server_url;
   std::string server_token;
+  std::string session_id;
   std::string host = "127.0.0.1";
   std::uint16_t port = 8787;
 
@@ -630,6 +637,14 @@ int main(int argc, char** argv) {
     const std::string& arg = args[i];
     if (arg == "--plugin" && i + 1 < args.size()) {
       options.plugin_dir = args[++i];
+      continue;
+    }
+    if (arg == "--session" && i + 1 < args.size()) {
+      session_id = args[++i];
+      continue;
+    }
+    if (arg == "--session-db" && i + 1 < args.size()) {
+      options.session_db = args[++i];
       continue;
     }
     if (arg == "--server" && i + 1 < args.size()) {
@@ -774,7 +789,7 @@ int main(int argc, char** argv) {
         return remote_call(remote, rest);
       }
       if (first == "agent") {
-        return remote_agent(remote, rest, provider);
+        return remote_agent(remote, rest, provider, session_id);
       }
       if (first == "events") {
         return remote_events(remote, rest);
@@ -819,7 +834,7 @@ int main(int argc, char** argv) {
       return command_call(*client, rest);
     }
     if (first == "agent") {
-      return command_agent(*client, rest, provider);
+      return command_agent(*client, rest, provider, session_id);
     }
     if (first == "run") {
       return command_run(*client);

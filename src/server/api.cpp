@@ -263,18 +263,23 @@ Router make_router(ApiContext context) {
       return Response::error(400, "field 'prompt' is required");
     }
 
-    std::vector<agent::Message> initial;
-    if (const std::string system = body->value("system", std::string{}); !system.empty()) {
-      initial.push_back(agent::Message::text_message(agent::Role::System, system));
-    }
-    initial.push_back(agent::Message::text_message(agent::Role::User, prompt));
-
     agent::AgentConfig config;
     config.model = body->value("model", std::string{});
-    config.session_id = body->value("session_id", std::string{});
     config.max_steps = body->value("max_steps", 8);
+    const std::string session_id = body->value("session_id", std::string{});
 
-    auto run = client->run_agent(*provider, std::move(initial), config);
+    core::Result<agent::AgentRun> run = [&]() -> core::Result<agent::AgentRun> {
+      if (!session_id.empty()) {
+        // Continue an existing conversation, carrying prior context.
+        return client->continue_session(*provider, session_id, prompt, config);
+      }
+      std::vector<agent::Message> initial;
+      if (const std::string system = body->value("system", std::string{}); !system.empty()) {
+        initial.push_back(agent::Message::text_message(agent::Role::System, system));
+      }
+      initial.push_back(agent::Message::text_message(agent::Role::User, prompt));
+      return client->run_agent(*provider, std::move(initial), config);
+    }();
     if (!run) {
       return Response::json(status_for(run.error().code()), error_json(run.error()));
     }

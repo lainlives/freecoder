@@ -125,13 +125,13 @@ core::Result<AgentRun> Agent::run(std::vector<Message> initial, const AgentConfi
   session_id_ = config.session_id;
   transcript_ = std::move(initial);
 
-  // Persist the starting transcript (assigning ids where missing) so the stored
-  // session is a complete record from the first user turn.
+  // Persist newly-added starting turns. Messages loaded from a prior session
+  // already carry ids and must not be written again.
   for (auto& message : transcript_) {
     if (message.id.empty()) {
       message.id = make_id("msg");
+      persist(message);
     }
-    persist(message);
   }
 
   AgentRun run;

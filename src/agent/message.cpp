@@ -3,6 +3,7 @@
 #include <atomic>
 #include <chrono>
 #include <cstdio>
+#include <random>
 #include <utility>
 
 namespace freecoder::agent {
@@ -216,13 +217,16 @@ void from_json(const nlohmann::json& json, Message& message) {
 
 std::string make_id(std::string_view prefix) {
   static std::atomic<std::uint64_t> counter{0};
+  // A per-process salt keeps ids unique across short-lived processes (e.g. a
+  // CLI invocation) that start within the same clock second.
+  static const std::uint32_t salt = static_cast<std::uint32_t>(std::random_device{}());
   const auto now = std::chrono::system_clock::now();
   const auto seconds =
       std::chrono::duration_cast<std::chrono::seconds>(now.time_since_epoch()).count();
   const std::uint64_t seq = counter.fetch_add(1, std::memory_order_relaxed);
-  char buffer[64];
-  std::snprintf(buffer, sizeof(buffer), "%.*s_%lld_%06llu", static_cast<int>(prefix.size()),
-                prefix.data(), static_cast<long long>(seconds),
+  char buffer[80];
+  std::snprintf(buffer, sizeof(buffer), "%.*s_%lld_%08x%06llu", static_cast<int>(prefix.size()),
+                prefix.data(), static_cast<long long>(seconds), salt,
                 static_cast<unsigned long long>(seq % 1000000ULL));
   return std::string(buffer);
 }
