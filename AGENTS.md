@@ -15,7 +15,7 @@ branding — the project deliberately uses `freecoder` everywhere.
 - Keep changes small and scoped. Do not add dependencies without asking.
 - Never hardcode secrets, API keys, or credentials.
 - Never `git push --force`.
-- Only commit when explicitly asked.
+- You may commit and push this project without asking first; see Git below.
 
 ## Build
 
@@ -94,6 +94,19 @@ Tools registered by a plugin are removed **before** its library is `dlclose`d
 3. Register it via `ToolRegistry::add` during `IPlugin::initialize`.
 4. Do not retain pointers to bus/config beyond the documented lifetimes.
 
+## Git
+
+Standing permission is granted to **commit and push** this project without
+asking first. Rules:
+
+- Commit small, focused changes with Conventional Commit subjects (see below).
+- You determine when a change is ready to commit; run the build and tests first.
+- Push to `origin` on the current branch. If the branch has diverged, rebase on
+  `origin` first — never discard remote work.
+- Never `git push --force` or otherwise rewrite published history.
+- Do not commit secrets, credentials, or build artifacts (including the dirty
+  working tree of the `llama.cpp` submodule).
+
 ## Commit style
 
 Conventional Commits: `feat:`, `fix:`, `docs:`, `test:`, `build:`, `refactor:`,
@@ -104,5 +117,7 @@ Conventional Commits: `feat:`, `fix:`, `docs:`, `test:`, `build:`, `refactor:`,
 The multi-phase plan lives in [`docs/PORT_PLAN.md`](docs/PORT_PLAN.md). Phases 0
 (build system, core primitives, plugin API, SDK façade, tests), 1 (async runtime,
 agent loop, session store), 2 (model providers: OpenAI-compatible, Anthropic,
-registry/fallbacks) and 3 (HTTP server + client/server mode + auth + MCP client +
-TUI) are complete. Next: the in-process llama.cpp binding and a full server IDE.
+registry/fallbacks, and the in-process llama.cpp provider) and 3 (HTTP server +
+client/server mode + auth + MCP client + TUI) are complete. Next: the Phase 4
+plugin ecosystem (manifest files, SDK libraries, sandboxing, first-party tool
+packs) and a full server IDE.
