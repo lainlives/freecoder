@@ -14,6 +14,7 @@ add_executable(freecoder_tests
   agent/anthropic_test.cpp
   agent/registry_test.cpp
   agent/provider_test.cpp
+  agent/llama_cpp_test.cpp
   server/http_test.cpp
   server/api_test.cpp
   mcp/mcp_test.cpp
