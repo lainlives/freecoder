@@ -280,9 +280,13 @@ class LocalBackend final : public Backend {
 
   [[nodiscard]] std::string describe() const override {
     if (provider_ == nullptr) {
-      return "local (no model provider configured — open /config to set one)";
+      return "local | no provider configured (open /config)";
     }
-    return "local (" + model_ + ")";
+    std::string summary = "local | " + provider_kind_;
+    if (!model_.empty()) {
+      summary += " | " + model_;
+    }
+    return summary;
   }
 
   [[nodiscard]] std::vector<std::string> list_tools() override {
@@ -437,6 +441,7 @@ class LocalBackend final : public Backend {
   void rebuild() {
     provider_.reset();
     model_.clear();
+    provider_kind_.clear();
     last_error_.clear();
     if (http_ == nullptr) {
       last_error_ = "no HTTP transport available in this build";
@@ -455,6 +460,7 @@ class LocalBackend final : public Backend {
     }
     provider_ = *built;
     model_ = spec->model;
+    provider_kind_ = spec->provider;
   }
 
   sdk::Client& client_;
@@ -462,6 +468,7 @@ class LocalBackend final : public Backend {
   std::size_t max_fallbacks_;
   std::shared_ptr<agent::ModelProvider> provider_;
   std::string model_;
+  std::string provider_kind_;
   std::string last_error_;
   std::string session_id_;
   std::size_t shown_ = 0;
@@ -472,9 +479,7 @@ class RemoteBackend final : public Backend {
  public:
   explicit RemoteBackend(server::Client& client) : client_(client) {}
 
-  [[nodiscard]] std::string describe() const override {
-    return "remote (" + client_.base_url() + ")";
-  }
+  [[nodiscard]] std::string describe() const override { return "remote | " + client_.base_url(); }
 
   [[nodiscard]] std::vector<std::string> list_tools() override {
     std::vector<std::string> lines;

@@ -596,7 +596,7 @@ int command_tui_remote(const std::string& url, const std::string& token) {
   freecoder::server::Client client(url, http);
   client.set_token(token);
   auto backend = freecoder::tui::make_remote_backend(client);
-  freecoder::tui::TuiApp app(std::move(backend), "freecoder — " + url);
+  freecoder::tui::TuiApp app(std::move(backend), "freecoder");
   return app.run();
 }
 #endif
@@ -656,7 +656,7 @@ int command_tui(const std::string& server_url, const std::string& server_token,
 #endif
 
   auto backend = tui::make_local_backend(*client, http.get(), options.no_fallback ? 0 : 2);
-  tui::TuiApp app(std::move(backend), "freecoder — local");
+  tui::TuiApp app(std::move(backend), "freecoder");
   return app.run();
 }
 

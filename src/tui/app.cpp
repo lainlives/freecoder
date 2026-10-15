@@ -51,7 +51,7 @@ struct TuiApp::Impl {
 
   void draw() {
     TuiView view;
-    view.title = title;
+    view.title = title + "  |  " + backend->describe();
     view.transcript = transcript;
     view.streaming = streaming;
     view.status = busy.load() ? "running…  (Ctrl-C to quit)"

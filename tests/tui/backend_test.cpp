@@ -141,6 +141,24 @@ TEST(TuiBackend, SaveSettingsPersistsChangedKeysWithoutSecrets) {
   std::filesystem::remove_all(dir, ec);
 }
 
+TEST(TuiBackend, DescribeReflectsConfiguredProvider) {
+  auto created = sdk::Client::create(sdk::ClientOptions{.load_plugins = false});
+  ASSERT_TRUE(created.has_value()) << created.error().message();
+  auto client = std::move(*created);
+
+  agent::test::MockHttpClient http;
+  auto backend = make_local_backend(*client, &http, 0);
+
+  EXPECT_NE(backend->describe().find("no provider"), std::string::npos);
+
+  ASSERT_TRUE(backend->set_setting("model.provider", "openrouter").empty());
+  ASSERT_TRUE(backend->set_setting("model.name", "openai/gpt-4o-mini").empty());
+
+  const std::string summary = backend->describe();
+  EXPECT_NE(summary.find("openrouter"), std::string::npos);
+  EXPECT_NE(summary.find("gpt-4o-mini"), std::string::npos);
+}
+
 TEST(TuiBackend, RejectsUnknownKeyAndBadValues) {
   auto created = sdk::Client::create(sdk::ClientOptions{.load_plugins = false});
   ASSERT_TRUE(created.has_value()) << created.error().message();

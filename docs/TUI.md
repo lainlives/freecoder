@@ -14,6 +14,9 @@ freecoder --server http://127.0.0.1:8787 --token "$TOKEN" tui
 ## Using it
 
 - Type a prompt and press **Enter** to run the agent. Responses stream in.
+- The header shows the active backend and, for the local engine, the configured
+  provider and model (e.g. `freecoder | local | openrouter | openai/gpt-4o-mini`);
+  it updates immediately when you change them in the options menu.
 - Lines starting with `/` are commands:
 
   | Command   | Action                                   |
