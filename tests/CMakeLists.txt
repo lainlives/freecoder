@@ -14,11 +14,16 @@ add_executable(freecoder_tests
   agent/anthropic_test.cpp
   agent/registry_test.cpp
   agent/provider_test.cpp
+  server/http_test.cpp
+  server/api_test.cpp
+  mcp/mcp_test.cpp
 )
 
 target_link_libraries(freecoder_tests
   PRIVATE
     freecoder::sdk
+    freecoder::server
+    freecoder::mcp
     freecoder::agent
     freecoder::plugin
     freecoder::core
@@ -29,6 +34,15 @@ target_link_libraries(freecoder_tests
 )
 
 target_compile_features(freecoder_tests PRIVATE cxx_std_23)
+
+# Test helper executable: a minimal MCP stdio server.
+add_executable(mcp_fake_server mcp/mcp_fake_server.cpp)
+target_link_libraries(mcp_fake_server PRIVATE nlohmann_json::nlohmann_json)
+target_compile_features(mcp_fake_server PRIVATE cxx_std_23)
+
+# Tests locate the helper next to the test binary.
+target_compile_definitions(freecoder_tests
+  PRIVATE FREECODER_TEST_BIN_DIR="$<TARGET_FILE_DIR:freecoder_tests>")
 
 include(GoogleTest)
 gtest_discover_tests(freecoder_tests

@@ -1,9 +1,13 @@
 #include "freecoder/sdk/client.hpp"
 
 #include <memory>
+#include <string>
 #include <utility>
+#include <vector>
 
 #include "freecoder/core/log.hpp"
+#include "freecoder/mcp/bridge.hpp"
+#include "freecoder/mcp/transport.hpp"
 #include "freecoder/version.hpp"
 
 namespace freecoder::sdk {
@@ -48,9 +52,71 @@ core::Status Client::start() {
     }
   }
 
+  if (auto mcp_status = load_mcp_servers(); !mcp_status) {
+    core::Log::logger()->warn("MCP loading reported: {}", mcp_status.error().message());
+  }
+
   running_ = true;
   bus_->publish(
       core::Event{"engine.started", {{"version", freecoder::kVersion}, {"tools", tools_.size()}}});
+  return {};
+}
+
+core::Status Client::load_mcp_servers() {
+  auto servers = config_.find("mcp.servers");
+  if (!servers || !servers->is_array()) {
+    return {};
+  }
+
+  for (const auto& entry : *servers) {
+    if (!entry.is_object()) {
+      continue;
+    }
+    const std::string name = entry.value("name", std::string("mcp"));
+
+    std::unique_ptr<mcp::McpTransport> transport;
+    if (entry.contains("command") && entry.at("command").is_array()) {
+      std::vector<std::string> command;
+      for (const auto& part : entry.at("command")) {
+        if (part.is_string()) {
+          command.push_back(part.get<std::string>());
+        }
+      }
+      if (!command.empty()) {
+        transport = std::make_unique<mcp::StdioTransport>(std::move(command));
+      }
+    } else if (entry.contains("url") && entry.at("url").is_string()) {
+#if defined(FREECODER_HAVE_CURL)
+      if (!mcp_http_) {
+        mcp_http_ = std::make_unique<agent::CurlHttpClient>();
+      }
+      transport =
+          std::make_unique<mcp::HttpTransport>(entry.at("url").get<std::string>(), *mcp_http_);
+#else
+      core::Log::logger()->warn("MCP server '{}' skipped (no libcurl)", name);
+      continue;
+#endif
+    }
+
+    if (!transport) {
+      core::Log::logger()->warn("MCP server '{}' has no command or url", name);
+      continue;
+    }
+
+    auto client = std::make_unique<mcp::McpClient>(std::move(transport), "freecoder");
+    if (auto init = client->initialize(); !init) {
+      core::Log::logger()->warn("MCP server '{}' failed to initialize: {}", name,
+                                init.error().message());
+      continue;
+    }
+    auto count = mcp::register_tools(*client, tools_, name);
+    if (!count) {
+      core::Log::logger()->warn("MCP server '{}' tools failed: {}", name, count.error().message());
+      continue;
+    }
+    core::Log::logger()->info("MCP server '{}' registered {} tool(s)", name, *count);
+    mcp_clients_.push_back(std::move(client));
+  }
   return {};
 }
 

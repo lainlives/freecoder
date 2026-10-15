@@ -87,14 +87,22 @@ tested, and everything is reachable from the CLI
 
 ---
 
-## Phase 3 — Transports & server [ ]
+## Phase 3 — Transports & server [x]
 
-- [ ] **3.1 HTTP API**: JSON-RPC/HTTP surface mirroring the protocol groups
-- [ ] **3.2 Streaming transport**: server-sent events for session updates
-- [ ] **3.3 Auth**: token/key handling, never logged
-- [ ] **3.4 MCP client**: connect to Model Context Protocol servers as tool sources
+- [x] **3.1 HTTP API**: a REST surface over a built-in HTTP/1.1 server
+      (`/health`, `/v1/tools`, `/v1/models`, `/v1/tools/:id/invoke`,
+      `/v1/sessions`, `/v1/agent/run`, `/v1/events`)
+- [x] **3.2 Streaming transport**: server-sent events for the live event bus and
+      for session updates
+- [x] **3.3 CLI client/server**: `freecoder serve` plus `--server URL` so many
+      clients share one server
+- [x] **3.4 MCP client**: connects to Model Context Protocol servers over stdio
+      and Streamable HTTP and bridges their tools
+- [ ] **3.5 Auth**: token/key protection for the server socket (planned)
 
-**Exit criteria:** a remote client can create a session and stream events.
+**Exit criteria met:** a remote client can list and invoke tools, run the agent,
+create sessions, and stream live events against one server. The HTTP server is
+intended for trusted networks; auth is a follow-up.
 
 ---
 

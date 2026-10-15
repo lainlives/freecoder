@@ -11,11 +11,13 @@
 #include "freecoder/agent/message.hpp"
 #include "freecoder/agent/model.hpp"
 #include "freecoder/agent/session.hpp"
+#include "freecoder/agent/transport.hpp"
 #include "freecoder/core/config.hpp"
 #include "freecoder/core/event_bus.hpp"
 #include "freecoder/core/log.hpp"
 #include "freecoder/core/result.hpp"
 #include "freecoder/core/scheduler.hpp"
+#include "freecoder/mcp/client.hpp"
 #include "freecoder/plugin/manager.hpp"
 #include "freecoder/plugin/registry.hpp"
 
@@ -66,8 +68,13 @@ class Client {
                                                         agent::AgentConfig config,
                                                         core::CancellationToken cancellation = {});
 
-  /// The client's session store (created lazily; never null after first use).
-  [[nodiscard]] agent::SessionStore* session_store() noexcept { return session_.get(); }
+  /// The client's session store, creating it on first use if necessary.
+  [[nodiscard]] agent::SessionStore* session_store() noexcept {
+    if (!session_) {
+      (void)ensure_session_store();
+    }
+    return session_.get();
+  }
 
   // -- Accessors -------------------------------------------------------------
   [[nodiscard]] core::EventBus& bus() noexcept;
@@ -77,10 +84,15 @@ class Client {
   [[nodiscard]] const core::Config& config() const noexcept;
   [[nodiscard]] bool running() const noexcept { return running_; }
 
+  /// Ensure the session store exists. Idempotent.
+  core::Status ensure_session_store();
+
+  /// Connect to MCP servers declared under `mcp.servers` and register their
+  /// tools. Servers that fail to start are logged and skipped.
+  core::Status load_mcp_servers();
+
  private:
   explicit Client(ClientOptions options);
-
-  core::Status ensure_session_store();
 
   ClientOptions options_;
   core::Config config_;
@@ -89,6 +101,8 @@ class Client {
   std::unique_ptr<plugin::PluginManager> plugins_;
   std::unique_ptr<core::Scheduler> scheduler_;
   std::unique_ptr<agent::SessionStore> session_;
+  std::unique_ptr<agent::HttpClient> mcp_http_;
+  std::vector<std::unique_ptr<mcp::McpClient>> mcp_clients_;
   bool running_ = false;
 };
 

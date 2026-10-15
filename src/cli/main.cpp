@@ -1,3 +1,5 @@
+#include <atomic>
+#include <csignal>
 #include <cstdlib>
 #include <exception>
 #include <iostream>
@@ -5,6 +7,7 @@
 #include <nlohmann/json.hpp>
 #include <string>
 #include <string_view>
+#include <thread>
 #include <vector>
 
 #include "freecoder/agent/llama_cpp.hpp"
@@ -12,9 +15,13 @@
 #include "freecoder/agent/provider.hpp"
 #include "freecoder/agent/registry.hpp"
 #include "freecoder/agent/transport.hpp"
+#include "freecoder/core/cancellation.hpp"
 #include "freecoder/core/log.hpp"
 #include "freecoder/plugin/tool.hpp"
 #include "freecoder/sdk/client.hpp"
+#include "freecoder/server/api.hpp"
+#include "freecoder/server/client.hpp"
+#include "freecoder/server/http.hpp"
 #include "freecoder/version.hpp"
 
 namespace {
@@ -41,10 +48,15 @@ void print_usage(std::ostream& out) {
       << "  models               List known models from the registry\n"
       << "  call <id> [json]     Invoke a tool with a JSON input object\n"
       << "  agent <prompt>       Run the agent loop (mock model by default)\n"
+      << "  events [topic]       Stream live events (server mode)\n"
+      << "  serve                Start an HTTP server for clients to connect to\n"
       << "  run [--plugin DIR]   Start the engine (loads plugins) and idle\n\n"
       << "Options:\n"
       << "  -h, --help           Show this help\n"
       << "  -v, --version        Show version\n"
+      << "  --server URL         Connect to a running freecoder server\n"
+      << "  --host HOST          Server bind address (serve), default 127.0.0.1\n"
+      << "  --port PORT          Server bind port (serve), default 8787\n"
       << "  --provider NAME      Provider: openrouter|anthropic|llama|llamacpp|openai\n"
       << "  --endpoint URL       Base URL for an OpenAI-compatible endpoint\n"
       << "  --api-key KEY        API key (or OPENROUTER_API_KEY / ANTHROPIC_API_KEY)\n"
@@ -296,6 +308,211 @@ int command_agent(freecoder::sdk::Client& client, const std::vector<std::string>
   return run->ok() ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 
+// --- Remote (client/server) commands -----------------------------------------
+
+int remote_info(freecoder::server::Client& client) {
+  auto health = client.health();
+  if (!health) {
+    std::cerr << "error: " << health.error().message() << "\n";
+    return EXIT_FAILURE;
+  }
+  std::cout << "server:  " << client.base_url() << "\n"
+            << "version: " << health->value("version", "") << "\n"
+            << "tools:   " << health->value("tools", 0) << "\n"
+            << "plugins: " << health->value("plugins", 0) << "\n";
+  return EXIT_SUCCESS;
+}
+
+int remote_tools(freecoder::server::Client& client) {
+  auto tools = client.list_tools();
+  if (!tools) {
+    std::cerr << "error: " << tools.error().message() << "\n";
+    return EXIT_FAILURE;
+  }
+  for (const auto& tool : tools->at("tools")) {
+    std::cout << tool.value("id", "") << "  (" << tool.value("name", "") << ")\n";
+    const std::string description = tool.value("description", "");
+    if (!description.empty()) {
+      std::cout << "    " << description << "\n";
+    }
+  }
+  std::cout << "\n" << tools->at("tools").size() << " tool(s).\n";
+  return EXIT_SUCCESS;
+}
+
+int remote_models(freecoder::server::Client& client) {
+  auto models = client.list_models();
+  if (!models) {
+    std::cerr << "error: " << models.error().message() << "\n";
+    return EXIT_FAILURE;
+  }
+  for (const auto& model : models->at("models")) {
+    std::cout << model.value("id", "") << "  [" << model.value("provider", "") << "]\n";
+  }
+  std::cout << "\n" << models->at("models").size() << " model(s).\n";
+  return EXIT_SUCCESS;
+}
+
+int remote_call(freecoder::server::Client& client, const std::vector<std::string>& args) {
+  if (args.empty()) {
+    std::cerr << "error: `call` requires a tool id\n";
+    return EXIT_FAILURE;
+  }
+  json input = json::object();
+  if (args.size() > 1) {
+    try {
+      input = json::parse(args[1]);
+    } catch (const json::parse_error& e) {
+      std::cerr << "error: invalid JSON input: " << e.what() << "\n";
+      return EXIT_FAILURE;
+    }
+  }
+  auto result = client.invoke_tool(args[0], input);
+  if (!result) {
+    std::cerr << "error: " << result.error().message() << "\n";
+    return EXIT_FAILURE;
+  }
+  std::cout << result->at("output").dump(2) << "\n";
+  return EXIT_SUCCESS;
+}
+
+int remote_agent(freecoder::server::Client& client, const std::vector<std::string>& args,
+                 const ProviderOptions& options) {
+  json request;
+  request["prompt"] = args.empty() ? "hello from freecoder" : args.front();
+  if (!options.model.empty()) {
+    request["model"] = options.model;
+  }
+  auto run = client.run_agent(request);
+  if (!run) {
+    std::cerr << "error: " << run.error().message() << "\n";
+    return EXIT_FAILURE;
+  }
+  std::cout << "state:   " << run->value("state", "") << "\n"
+            << "steps:   " << run->value("steps", 0) << "\n"
+            << "session: " << run->value("session_id", "") << "\n\n";
+  for (const auto& message : run->at("transcript")) {
+    std::cout << "- " << message.value("role", "") << ": ";
+    for (const auto& part : message.at("parts")) {
+      const std::string kind = part.value("kind", "");
+      if (kind == "text") {
+        std::cout << part.value("text", "");
+      } else if (kind == "tool_call") {
+        std::cout << "[tool_call " << part.value("name", "") << " "
+                  << part.value("arguments", json::object()).dump() << "]";
+      } else if (kind == "tool_result") {
+        std::cout << "[tool_result " << part.value("name", "") << " "
+                  << part.value("result", json::object()).dump() << "]";
+      }
+    }
+    std::cout << "\n";
+  }
+  const std::string error = run->value("error", "");
+  if (!error.empty()) {
+    std::cout << "\nerror: " << error << "\n";
+  }
+  return run->value("state", "") == "done" ? EXIT_SUCCESS : EXIT_FAILURE;
+}
+
+int remote_events(freecoder::server::Client& client, const std::vector<std::string>& args) {
+  const std::string topic = args.empty() ? "*" : args.front();
+  std::cout << "streaming events (topic " << topic << "); Ctrl-C to stop\n";
+  auto status = client.subscribe_events(
+      [&](const json& event) {
+        std::cout << event.value("topic", "") << " "
+                  << event.value("payload", json::object()).dump() << std::endl;
+        return true;
+      },
+      topic);
+  if (!status) {
+    std::cerr << "error: " << status.error().message() << "\n";
+    return EXIT_FAILURE;
+  }
+  return EXIT_SUCCESS;
+}
+
+std::atomic<bool> g_interrupted{false};
+
+void on_signal(int /*signal*/) {
+  g_interrupted.store(true);
+}
+
+int command_serve(const std::string& host, std::uint16_t port, const ProviderOptions& options) {
+  using namespace freecoder;
+
+  sdk::ClientOptions client_options;
+  client_options.log_level = core::Log::Level::Warn;
+  if (const char* dir = std::getenv("FREECODER_PLUGIN_DIR"); dir != nullptr) {
+    client_options.plugin_dir = dir;
+  }
+  auto created = sdk::Client::create(client_options);
+  if (!created) {
+    std::cerr << "error: " << created.error().message() << "\n";
+    return EXIT_FAILURE;
+  }
+  auto client = std::move(*created);
+  register_builtin_tools(client->tools());
+  if (auto started = client->start(); !started) {
+    std::cerr << "error: " << started.error().message() << "\n";
+    return EXIT_FAILURE;
+  }
+
+  std::unique_ptr<agent::HttpClient> http;
+  std::shared_ptr<agent::ModelProvider> provider;
+#if defined(FREECODER_HAVE_CURL)
+  agent::ProviderSpec spec;
+  bool have_provider = false;
+  if (options.configured()) {
+    spec.provider = options.provider.empty() ? "openai" : options.provider;
+    spec.model = options.model;
+    spec.base_url = options.endpoint;
+    spec.api_key = options.api_key;
+    have_provider = true;
+  } else if (auto from_config = agent::provider_spec_from(client->config()); from_config) {
+    spec = *from_config;
+    have_provider = true;
+  }
+  if (have_provider && !spec.model.empty()) {
+    http = std::make_unique<agent::CurlHttpClient>();
+    auto built = agent::make_provider_with_fallbacks(spec, agent::ModelRegistry::with_defaults(),
+                                                     *http, client->bus_ptr(), 2);
+    if (built) {
+      provider = std::move(*built);
+    } else {
+      std::cerr << "warning: model provider unavailable: " << built.error().message() << "\n";
+    }
+  }
+#endif
+
+  auto shutdown = std::make_shared<core::CancellationSource>();
+  server::ApiContext context{client.get(), provider.get(), shutdown->token()};
+
+  server::ServerOptions server_options;
+  server_options.host = host;
+  server_options.port = port;
+  server_options.cancellation = shutdown;
+  server::HttpServer server(server_options, server::make_router(context));
+
+  auto started = server.start();
+  if (!started) {
+    std::cerr << "error: " << started.error().message() << "\n";
+    return EXIT_FAILURE;
+  }
+
+  std::cout << "freecoder server listening on " << server.url() << "\n";
+  std::cout << "model provider: " << (provider ? "enabled" : "none")
+            << "  (set model.* in config or use --provider)\n";
+  std::cout << "press Ctrl-C to stop\n";
+
+  std::signal(SIGINT, on_signal);
+  std::signal(SIGTERM, on_signal);
+  while (!g_interrupted.load()) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+  }
+  server.stop();
+  return EXIT_SUCCESS;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -309,6 +526,9 @@ int main(int argc, char** argv) {
   freecoder::sdk::ClientOptions options;
   options.log_level = freecoder::core::Log::Level::Warn;
   ProviderOptions provider;
+  std::string server_url;
+  std::string host = "127.0.0.1";
+  std::uint16_t port = 8787;
 
   // Options may appear before or after the command; collect positionals.
   std::vector<std::string> positionals;
@@ -316,6 +536,23 @@ int main(int argc, char** argv) {
     const std::string& arg = args[i];
     if (arg == "--plugin" && i + 1 < args.size()) {
       options.plugin_dir = args[++i];
+      continue;
+    }
+    if (arg == "--server" && i + 1 < args.size()) {
+      server_url = args[++i];
+      continue;
+    }
+    if (arg == "--host" && i + 1 < args.size()) {
+      host = args[++i];
+      continue;
+    }
+    if (arg == "--port" && i + 1 < args.size()) {
+      try {
+        port = static_cast<std::uint16_t>(std::stoi(args[++i]));
+      } catch (const std::exception&) {
+        std::cerr << "error: invalid --port value\n";
+        return EXIT_FAILURE;
+      }
       continue;
     }
     if (arg == "--provider" && i + 1 < args.size()) {
@@ -394,6 +631,52 @@ int main(int argc, char** argv) {
   }
 
   std::vector<std::string> rest(positionals.begin() + 1, positionals.end());
+
+  // `serve` starts a server; everything else may run locally or, when --server
+  // is given, against a remote server.
+  if (first == "serve") {
+    try {
+      return command_serve(host, port, provider);
+    } catch (const std::exception& e) {
+      std::cerr << "fatal: " << e.what() << "\n";
+      return EXIT_FAILURE;
+    }
+  }
+
+  if (!server_url.empty()) {
+#if defined(FREECODER_HAVE_CURL)
+    try {
+      freecoder::agent::CurlHttpClient http;
+      freecoder::server::Client remote(server_url, http);
+      if (first == "info" || first == "health") {
+        return remote_info(remote);
+      }
+      if (first == "tools") {
+        return remote_tools(remote);
+      }
+      if (first == "models") {
+        return remote_models(remote);
+      }
+      if (first == "call") {
+        return remote_call(remote, rest);
+      }
+      if (first == "agent") {
+        return remote_agent(remote, rest, provider);
+      }
+      if (first == "events") {
+        return remote_events(remote, rest);
+      }
+      std::cerr << "error: unknown server command '" << first << "'\n";
+      return EXIT_FAILURE;
+    } catch (const std::exception& e) {
+      std::cerr << "fatal: " << e.what() << "\n";
+      return EXIT_FAILURE;
+    }
+#else
+    std::cerr << "error: this build was compiled without libcurl support\n";
+    return EXIT_FAILURE;
+#endif
+  }
 
   try {
     auto client_result = freecoder::sdk::Client::create(options);

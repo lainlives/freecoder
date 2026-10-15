@@ -91,6 +91,26 @@ to the client's tools and persists the transcript to a session store.
 - **session** — SQLite-backed persistence of sessions, messages, and the event
   log, with an in-memory fallback when built without SQLite.
 
+### `server` — transports (Phase 3)
+
+- **http** — a dependency-free HTTP/1.1 server (POSIX sockets) with a small
+  router (method + `:param` patterns), `Content-Length` bodies, and streaming
+  responses for server-sent events. Shutdown cancels a shared token so
+  long-lived SSE handlers unblock.
+- **api** — builds the REST router (`/health`, `/v1/tools`, `/v1/models`,
+  `/v1/tools/:id/invoke`, `/v1/sessions`, `/v1/agent/run`, `/v1/events`) from an
+  `ApiContext` (client + optional model provider).
+- **client** — `server::Client` speaks the same API over any
+  `agent::HttpClient`, powering the CLI's `--server` mode.
+
+### `mcp` — Model Context Protocol (Phase 3)
+
+- **transport** — `StdioTransport` (spawns a server, newline-delimited JSON-RPC)
+  and `HttpTransport` (Streamable HTTP, one request per POST).
+- **client** — `initialize` handshake, `tools/list`, `tools/call`.
+- **bridge** — `register_tools` wraps each MCP tool as an `ITool` in the
+  registry; the `McpClient` must outlive the registrations.
+
 ## Key invariants
 
 1. **Result over exceptions** on public boundaries.

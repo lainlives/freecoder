@@ -37,11 +37,17 @@ teams that want:
   a message/model-provider abstraction, and a SQLite-backed session store with
   context-window accounting.
 
-A model-and-tool conversation runs end-to-end, and **Phase 2** is complete:
-providers for OpenAI-compatible endpoints (llama.cpp's `llama-server`,
-OpenRouter, OpenAI) and the Anthropic Messages API, SSE streaming with tool
-calling, and a model registry with automatic fallbacks. See
-[`docs/PROVIDERS.md`](docs/PROVIDERS.md).
+A model-and-tool conversation runs end-to-end. **Phase 2** (providers) and
+**Phase 3** (transports) are complete:
+
+- Providers for OpenAI-compatible endpoints (llama.cpp's `llama-server`,
+  OpenRouter, OpenAI) and the Anthropic Messages API, with SSE streaming and a
+  model registry with automatic fallbacks — see
+  [`docs/PROVIDERS.md`](docs/PROVIDERS.md).
+- A dependency-free HTTP server with a REST API plus **client mode** so many
+  CLIs share one engine — see [`docs/SERVER.md`](docs/SERVER.md).
+- An **MCP client** (stdio + Streamable HTTP) that bridges MCP servers' tools
+  into freecoder — see [`docs/MCP.md`](docs/MCP.md).
 
 ## Layout
 
@@ -135,6 +141,12 @@ freecoder --provider anthropic --model claude-3-5-sonnet-latest agent "hi"
 # List known models with capability/pricing metadata
 freecoder models
 
+# Run a server and connect clients to it
+freecoder serve --port 8787 &
+freecoder --server http://127.0.0.1:8787 tools
+freecoder --server http://127.0.0.1:8787 agent "summarize this"
+freecoder --server http://127.0.0.1:8787 events '*'
+
 # Start the engine (loads plugins, initializes them)
 freecoder --plugin build/out/lib run
 ```
@@ -198,6 +210,8 @@ ctest --test-dir build --output-on-failure
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — how the pieces fit together
 - [`docs/PLUGIN_API.md`](docs/PLUGIN_API.md) — plugin + tool authoring guide
 - [`docs/PROVIDERS.md`](docs/PROVIDERS.md) — model providers (llama-server, OpenRouter)
+- [`docs/SERVER.md`](docs/SERVER.md) — HTTP server and client/server mode
+- [`docs/MCP.md`](docs/MCP.md) — Model Context Protocol servers
 - [`docs/PORT_PLAN.md`](docs/PORT_PLAN.md) — the full multi-phase roadmap
 
 ## Contributing

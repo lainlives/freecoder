@@ -106,6 +106,52 @@ target_link_libraries(freecoder_agent
 target_compile_features(freecoder_agent PUBLIC cxx_std_23)
 set_target_properties(freecoder_agent PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+# --- HTTP server + client ----------------------------------------------------
+add_library(freecoder_server STATIC
+  server/http.cpp
+  server/api.cpp
+  server/client.cpp
+)
+add_library(freecoder::server ALIAS freecoder_server)
+
+target_include_directories(freecoder_server
+  PUBLIC
+    "$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>"
+    "$<INSTALL_INTERFACE:include>"
+)
+target_link_libraries(freecoder_server
+  PUBLIC freecoder::agent freecoder::core
+  PRIVATE
+    freecoder::warnings
+    freecoder::sanitizers
+    Threads::Threads
+)
+target_compile_features(freecoder_server PUBLIC cxx_std_23)
+set_target_properties(freecoder_server PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
+# --- MCP ---------------------------------------------------------------------
+add_library(freecoder_mcp STATIC
+  mcp/transport.cpp
+  mcp/client.cpp
+  mcp/bridge.cpp
+)
+add_library(freecoder::mcp ALIAS freecoder_mcp)
+
+target_include_directories(freecoder_mcp
+  PUBLIC
+    "$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>"
+    "$<INSTALL_INTERFACE:include>"
+)
+target_link_libraries(freecoder_mcp
+  PUBLIC freecoder::agent freecoder::plugin freecoder::core
+  PRIVATE
+    freecoder::warnings
+    freecoder::sanitizers
+    Threads::Threads
+)
+target_compile_features(freecoder_mcp PUBLIC cxx_std_23)
+set_target_properties(freecoder_mcp PROPERTIES POSITION_INDEPENDENT_CODE ON)
+
 # --- SDK façade --------------------------------------------------------------
 if(FREECODER_BUILD_SDK)
   add_library(freecoder_sdk STATIC
@@ -120,7 +166,7 @@ if(FREECODER_BUILD_SDK)
       "$<INSTALL_INTERFACE:include>"
   )
   target_link_libraries(freecoder_sdk
-    PUBLIC freecoder::agent
+    PUBLIC freecoder::agent freecoder::mcp
     PRIVATE
       freecoder::warnings
       freecoder::sanitizers
@@ -135,6 +181,7 @@ if(FREECODER_BUILD_CLI)
   target_link_libraries(freecoder
     PRIVATE
       freecoder::sdk
+      freecoder::server
       freecoder::agent
       freecoder::plugin
       freecoder::core
