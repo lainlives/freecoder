@@ -5,7 +5,7 @@ and SDK. Phases are ordered; some phases overlap.
 
 Status: `[x]` done · `[-]` in progress · `[ ]` not started.
 
-Current: 131 GoogleTest cases green under the `debug` preset.
+Current: 152 GoogleTest cases green under the `debug` preset.
 
 ---
 
@@ -115,14 +115,23 @@ authentication. The HTTP server is still best bound to a trusted network.
 
 ---
 
-## Phase 4 — Plugin ecosystem [ ]
+## Phase 4 — Plugin ecosystem [-]
 
-- [ ] **4.1 Plugin discovery**: manifest files, version constraints
-- [ ] **4.2 SDK libraries**: Python (pybind11), Go (cgo), Rust (bindgen) wrappers
-- [ ] **4.3 Sandboxing**: run untrusted plugins out-of-process with capability limits
-- [ ] **4.4 Tool packs**: first-party tools (filesystem, shell, git, web search)
+- [x] **4.1 Plugin discovery**: `.freecoder.plugin` JSON manifests, SemVer version
+      constraints, dependency-ordered loading (`plugin/manifest.hpp`,
+      `PluginManager::load_directory`)
+- [-] **4.2 SDK libraries**: C++ authoring SDK (`plugin/sdk.hpp`: `PluginBase` +
+      `FREECODER_DEFINE_PLUGIN`); Python/Go/Rust wrappers still pending
+- [-] **4.3 Sandboxing**: capability declaration + host allow-list
+      (`set_allowed_capabilities`, config `plugins.allowed_capabilities`);
+      out-of-process isolation with OS-level limits still pending
+- [-] **4.4 Tool packs**: first-party `filetools` plugin
+      (`fs.read`/`fs.write`/`fs.list`/`fs.exists`); shell/git/web-search packs
+      still pending
 
-**Exit criteria:** a third-party plugin can be authored against an SDK and loaded.
+**Exit criteria:** a third-party plugin can be authored against the SDK and
+loaded from a manifest. Met for C++ (`plugins/filetools`); the Python/Go/Rust
+SDK libraries and out-of-process sandboxing remain.
 
 ---
 

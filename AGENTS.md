@@ -118,6 +118,8 @@ The multi-phase plan lives in [`docs/PORT_PLAN.md`](docs/PORT_PLAN.md). Phases 0
 (build system, core primitives, plugin API, SDK façade, tests), 1 (async runtime,
 agent loop, session store), 2 (model providers: OpenAI-compatible, Anthropic,
 registry/fallbacks, and the in-process llama.cpp provider) and 3 (HTTP server +
-client/server mode + auth + MCP client + TUI) are complete. Next: the Phase 4
-plugin ecosystem (manifest files, SDK libraries, sandboxing, first-party tool
-packs) and a full server IDE.
+client/server mode + auth + MCP client + TUI) are complete. Phase 4 (plugin
+ecosystem) is in progress: `.freecoder.plugin` manifests, the C++ authoring SDK
+(`plugin/sdk.hpp`), capability policy and the first-party `filetools` pack are
+done; the Python/Go/Rust SDKs, out-of-process sandboxing and more tool packs
+remain, along with a full server IDE.

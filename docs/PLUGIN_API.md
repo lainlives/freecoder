@@ -123,6 +123,92 @@ target_include_directories(my_plugin PRIVATE "${PROJECT_SOURCE_DIR}/include")
 target_link_libraries(my_plugin PRIVATE freecoder::plugin freecoder::core)
 ```
 
+## Packaging with a manifest
+
+A dynamic plugin can ship a JSON manifest named `<name>.freecoder.plugin` next to
+its shared library. The manifest declares identity, the library to load, the
+required dependencies and the capabilities the plugin requests:
+
+```json
+{
+  "id": "dev.freecoder.filetools",
+  "name": "File Tools",
+  "version": "0.1.0",
+  "author": "freecoder",
+  "description": "Filesystem tools.",
+  "library": "filetools.so",
+  "capabilities": ["fs"],
+  "dependencies": [
+    {"id": "dev.freecoder.base", "version": ">=0.1.0"}
+  ]
+}
+```
+
+- `id` (required) — unique plugin id; should match the id the library reports.
+- `version` — SemVer of this plugin (defaults to `0.0.0`).
+- `library` — shared object relative to the manifest; defaults to the manifest's
+  basename with the platform extension (`filetools.freecoder.plugin` →
+  `filetools.so`).
+- `capabilities` — tags such as `fs`, `net`, `exec` the plugin needs.
+- `dependencies` — required plugins; each is an object `{id, version}`, where a
+  bare string means "any version".
+
+Discovery reads manifests first and orders them so dependencies load first. A
+plugin whose dependency is missing, or whose version does not satisfy the
+constraint, is logged and skipped — discovery never aborts the whole batch.
+Shared libraries without a manifest are loaded afterwards, so the manifest is
+optional.
+
+## Version constraints
+
+Dependency `version` fields use a small SemVer range syntax:
+
+| Constraint      | Meaning                   |
+| --------------- | ------------------------- |
+| `>=0.1.0`       | at least 0.1.0            |
+| `<2.0.0`        | below 2.0.0               |
+| `^1.2.3`        | `>=1.2.3` and `<2.0.0`    |
+| `~1.2.3`        | `>=1.2.3` and `<1.3.0`    |
+| `>=1.0.0, <2.0` | a range (comma-separated) |
+| *(empty)*       | any version               |
+
+## Capability policy
+
+A manifest's `capabilities` are advisory by default, but a host can restrict
+them. `PluginManager::set_allowed_capabilities({...})` (or the config key
+`plugins.allowed_capabilities`) rejects any manifest that requests a capability
+outside the set; an empty set (the default) permits everything.
+
+```cpp
+manager.set_allowed_capabilities({"fs", "net"});
+```
+
+## Authoring with the C++ SDK
+
+`include/freecoder/plugin/sdk.hpp` provides `PluginBase` and a macro that emit
+the boilerplate ABI entry points:
+
+```cpp
+#include "freecoder/plugin/sdk.hpp"
+
+class MyPlugin final : public freecoder::plugin::PluginBase {
+ public:
+  const freecoder::plugin::PluginMetadata& metadata() const noexcept override {
+    static const freecoder::plugin::PluginMetadata meta{
+        .id = "dev.example.myplugin", .name = "My Plugin", .version = "0.1.0"};
+    return meta;
+  }
+  freecoder::core::Status setup(freecoder::plugin::PluginContext& ctx) override {
+    return ctx.tools->add(/* ... */);
+  }
+};
+
+FREECODER_DEFINE_PLUGIN(MyPlugin, my_plugin)
+```
+
+See [`plugins/filetools/filetools.cpp`](../plugins/filetools/filetools.cpp) for a
+complete plugin authored this way, shipped with its manifest.
+
 ## Loading plugins
 
 ```bash
