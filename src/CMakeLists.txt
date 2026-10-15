@@ -94,15 +94,22 @@ add_library(freecoder::agent ALIAS freecoder_agent)
 target_include_directories(freecoder_agent
   PUBLIC
     "$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>"
+    "$<BUILD_INTERFACE:${PROJECT_BINARY_DIR}/generated>"
     "$<INSTALL_INTERFACE:include>"
+  PRIVATE
+    llama.cpp/include
 )
+
 target_link_libraries(freecoder_agent
-  PUBLIC freecoder::plugin freecoder::core
+  PUBLIC
+    freecoder::plugin
+    freecoder::core
+    llama
   PRIVATE
     freecoder::warnings
     freecoder::sanitizers
-    ${CMAKE_DL_LIBS}
 )
+
 target_compile_features(freecoder_agent PUBLIC cxx_std_23)
 set_target_properties(freecoder_agent PROPERTIES POSITION_INDEPENDENT_CODE ON)
 

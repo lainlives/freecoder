@@ -60,6 +60,19 @@ configure_file(
 )
 
 # ---- Subdirectories --------------------------------------------------------
+set(CMAKE_CXX_STANDARD 23)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
+add_subdirectory(llama.cpp)
+
+# Ensure llama.cpp uses C++17 or higher (required for std::none_of etc.)
+set_target_properties(llama PROPERTIES
+    CXX_STANDARD 17
+    CXX_STANDARD_REQUIRED ON
+    CXX_EXTENSIONS OFF
+)
+
 add_subdirectory(src)
 
 if(FREECODER_BUILD_PLUGINS)

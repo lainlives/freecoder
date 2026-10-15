@@ -1,53 +1,58 @@
 #pragma once
 
+#include <memory>
 #include <string>
 #include <string_view>
 
 #include "freecoder/agent/model.hpp"
+#include "freecoder/core/cancellation.hpp"
+#include "freecoder/core/event_bus.hpp"
 #include "freecoder/core/result.hpp"
 
 namespace freecoder::agent {
 
-/// Configuration for an in-process llama.cpp model.
+/// Configuration for the in-process llama.cpp provider.
 struct LlamaCppConfig {
-  std::string id = "llama.cpp";
-  std::string model_path;  ///< Path to a GGUF model file.
-  int context_size = 4096;
-  int threads = 0;  ///< 0 = hardware concurrency.
-  int max_tokens = 512;
+  std::string model_path;   ///< Path to a GGUF model file.
+  std::string model_alias;  ///< Reported provider id (default "llama.cpp").
+  int n_ctx = 4096;         ///< Context window size.
+  int n_threads = 0;        ///< Worker threads (0 = auto).
+  int n_batch = 512;        ///< Prompt batch size.
+  int n_gpu_layers = 0;     ///< Layers to offload to GPU (0 = CPU only).
+  int max_tokens = 512;     ///< Maximum tokens to generate per turn.
+  int seed = -1;            ///< RNG seed (-1 = random).
   double temperature = 0.8;
-  bool gpu = false;
+  double top_p = 0.95;
+  int top_k = 40;
+  bool verbose = false;
 };
 
-/// An in-process llama.cpp provider.
+/// An in-process llama.cpp model provider.
 ///
-/// The llama.cpp C API is loaded dynamically at runtime (via `dlopen`) so that
-/// freecoder builds without a hard dependency on libllama. When the library is
-/// not present, `generate` fails with a clear `Unavailable` error and callers
-/// should use the out-of-process `llama-server` route instead
-/// (`--provider llama`), which is fully supported.
-///
-/// Status: scaffolding. Library discovery is implemented; the in-process
-/// inference loop is not yet wired and reports `FailedPrecondition`.
+/// Loads a GGUF model via the llama.cpp C API and generates completions without
+/// a network server. Streaming text is published on the optional event bus as
+/// `model.delta` events, matching the HTTP providers.
 class LlamaCppProvider final : public ModelProvider {
  public:
-  explicit LlamaCppProvider(LlamaCppConfig config);
+  explicit LlamaCppProvider(LlamaCppConfig config, std::shared_ptr<core::EventBus> bus = nullptr);
+  ~LlamaCppProvider() override;
 
-  [[nodiscard]] std::string_view id() const noexcept override { return config_.id; }
+  LlamaCppProvider(const LlamaCppProvider&) = delete;
+  LlamaCppProvider& operator=(const LlamaCppProvider&) = delete;
+  LlamaCppProvider(LlamaCppProvider&&) = delete;
+  LlamaCppProvider& operator=(LlamaCppProvider&&) = delete;
+
+  [[nodiscard]] std::string_view id() const noexcept override;
+
+  [[nodiscard]] bool ready() const noexcept;
+  [[nodiscard]] const std::string& load_error() const noexcept;
 
   [[nodiscard]] core::Result<GenerateResponse> generate(
       const GenerateRequest& request, core::CancellationToken cancellation) override;
 
-  [[nodiscard]] const LlamaCppConfig& config() const noexcept { return config_; }
-
-  /// True if a compatible libllama shared library could be loaded.
-  [[nodiscard]] static bool library_available();
-
-  /// The resolved path of the shared library, or empty if not found.
-  [[nodiscard]] static std::string library_path();
-
  private:
-  LlamaCppConfig config_;
+  struct Impl;
+  std::unique_ptr<Impl> impl_;
 };
 
 }  // namespace freecoder::agent
