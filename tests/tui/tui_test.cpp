@@ -213,5 +213,20 @@ TEST(TuiRender, OptionsOverlayMasksSecrets) {
   EXPECT_NE(frame.lines[1].find("****"), std::string::npos);
 }
 
+TEST(TuiRender, PickerListsModelsAndHighlights) {
+  TuiView view;
+  view.title = "t";
+  view.picker_open = true;
+  view.picker_items = {"m1", "m2"};
+  view.picker_selected = 1;
+  view.picker_title = "Model - openai";
+
+  const Frame frame = render_frame(view, 40, 6);
+  EXPECT_NE(frame.lines[0].find("[Models]"), std::string::npos);
+  EXPECT_NE(frame.lines[1].find("m1"), std::string::npos);
+  EXPECT_NE(frame.lines[2].find("> m2"), std::string::npos);
+  EXPECT_NE(frame.lines[4].find("Model - openai"), std::string::npos);
+}
+
 }  // namespace
 }  // namespace freecoder::tui

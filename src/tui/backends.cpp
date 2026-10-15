@@ -1,7 +1,9 @@
 #include "freecoder/tui/backends.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <cstddef>
+#include <filesystem>
 #include <memory>
 #include <nlohmann/json.hpp>
 #include <sstream>
@@ -12,6 +14,7 @@
 
 #include "freecoder/agent/agent.hpp"
 #include "freecoder/agent/message.hpp"
+#include "freecoder/agent/model_catalog.hpp"
 #include "freecoder/agent/provider.hpp"
 #include "freecoder/agent/registry.hpp"
 #include "freecoder/agent/transport.hpp"
@@ -182,6 +185,32 @@ void set_nested(json& target, const std::string& path, json value) {
   set_nested(target[head], rest, std::move(value));
 }
 
+/// The default endpoint for a provider kind, or "" when there is none.
+[[nodiscard]] std::string default_endpoint(std::string_view provider) {
+  if (provider == "openrouter" || provider == "open-router") {
+    return "https://openrouter.ai/api/v1";
+  }
+  if (provider == "openai") {
+    return "https://api.openai.com/v1";
+  }
+  if (provider == "anthropic") {
+    return "https://api.anthropic.com";
+  }
+  if (provider == "llama" || provider == "llama-server") {
+    return "http://127.0.0.1:8080/v1";
+  }
+  return {};
+}
+
+/// Read a string config value, or "" when absent/mistyped.
+[[nodiscard]] std::string string_config(const core::Config& config, std::string_view path) {
+  auto node = config.find(path);
+  if (!node || !node->is_string()) {
+    return {};
+  }
+  return node->get<std::string>();
+}
+
 /// Build a `Setting` list from a server `/v1/config` document (read-only).
 [[nodiscard]] std::vector<Setting> remote_catalog(const json& config) {
   const auto text_of = [&](const char* key, const std::string& fallback) {
@@ -298,11 +327,55 @@ class LocalBackend final : public Backend {
     }
     json overlay = json::object();
     set_nested(overlay, key, std::move(parsed));
+    remember(key);
+    // Selecting a provider auto-fills its canonical endpoint.
+    if (key == "model.provider") {
+      const std::string endpoint = default_endpoint(value);
+      if (!endpoint.empty()) {
+        set_nested(overlay, "model.base_url", endpoint);
+        remember("model.base_url");
+      }
+    }
     client_.merge_config(overlay);
     rebuild();
     // A rebuild failure (e.g. no model chosen yet) is informational; the value
     // itself was accepted.
     return {};
+  }
+
+  std::string save_settings() override {
+    std::vector<std::string> keys;
+    for (const auto& key : changed_keys_) {
+      if (key == "model.api_key") {
+        continue;  // Never persist secrets to disk.
+      }
+      keys.push_back(key);
+    }
+    if (keys.empty()) {
+      return {};
+    }
+    std::filesystem::path written;
+    auto status = client_.persist_config(keys, &written);
+    if (!status) {
+      return status.error().message();
+    }
+    return {};
+  }
+
+  [[nodiscard]] std::vector<std::string> list_provider_models() override {
+    if (http_ == nullptr) {
+      return {};
+    }
+    const auto& config = client_.config();
+    agent::ProviderSpec spec;
+    spec.provider = string_config(config, "model.provider");
+    if (spec.provider.empty()) {
+      spec.provider = "openai";
+    }
+    spec.base_url = string_config(config, "model.base_url");
+    spec.api_key = string_config(config, "model.api_key");
+    auto models = agent::fetch_provider_models(*http_, spec);
+    return models ? *models : std::vector<std::string>{};
   }
 
   std::vector<std::string> run(const std::string& prompt,
@@ -353,6 +426,13 @@ class LocalBackend final : public Backend {
   }
 
  private:
+  /// Record a key changed this session (for persistence).
+  void remember(const std::string& key) {
+    if (std::find(changed_keys_.begin(), changed_keys_.end(), key) == changed_keys_.end()) {
+      changed_keys_.push_back(key);
+    }
+  }
+
   /// Rebuild the model provider from the current configuration.
   void rebuild() {
     provider_.reset();
@@ -385,6 +465,7 @@ class LocalBackend final : public Backend {
   std::string last_error_;
   std::string session_id_;
   std::size_t shown_ = 0;
+  std::vector<std::string> changed_keys_;
 };
 
 class RemoteBackend final : public Backend {
@@ -439,6 +520,24 @@ class RemoteBackend final : public Backend {
   std::string set_setting(const std::string& key, std::string value) override {
     (void)value;
     return "remote settings are read-only; change '" + key + "' on the server";
+  }
+
+  std::string save_settings() override {
+    return "remote settings are read-only; edit configuration on the server";
+  }
+
+  [[nodiscard]] std::vector<std::string> list_provider_models() override {
+    auto models = client_.list_models();
+    if (!models) {
+      return {};
+    }
+    std::vector<std::string> ids;
+    for (const auto& entry : models->value("models", json::array())) {
+      if (entry.contains("id") && entry.at("id").is_string()) {
+        ids.push_back(entry.at("id").get<std::string>());
+      }
+    }
+    return ids;
   }
 
   std::vector<std::string> run(const std::string& prompt,

@@ -24,6 +24,7 @@ enum class KeyType {
   CtrlD,
   CtrlL,
   CtrlO,
+  CtrlS,
   Unknown,
 };
 
@@ -61,6 +62,8 @@ struct Key {
         return {KeyType::CtrlL, 0};
       case 0x0f:
         return {KeyType::CtrlO, 0};
+      case 0x13:
+        return {KeyType::CtrlS, 0};
       case 0x1b:
         return {KeyType::Escape, 0};
       default:

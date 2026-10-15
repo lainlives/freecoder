@@ -57,9 +57,18 @@ Frame render_frame(const TuiView& view, int width, int height) {
   width = std::max(width, 4);
   height = std::max(height, 4);
   const int content_rows = height - 3;
+  const bool list_view = view.options_open || view.picker_open;
 
   std::vector<std::string> content;
-  if (view.options_open) {
+  if (view.picker_open) {
+    if (view.picker_items.empty()) {
+      content.emplace_back("(no models found)");
+    } else {
+      for (std::size_t i = 0; i < view.picker_items.size(); ++i) {
+        content.push_back((i == view.picker_selected ? "> " : "  ") + view.picker_items[i]);
+      }
+    }
+  } else if (view.options_open) {
     if (view.settings.empty()) {
       content.emplace_back("(no settings)");
     } else {
@@ -80,20 +89,20 @@ Frame render_frame(const TuiView& view, int width, int height) {
     }
   }
 
-  // Pick the visible window: the options menu scrolls to keep the selection in
-  // view; the transcript auto-scrolls to the tail.
+  // Pick the visible window: lists scroll to keep the selection in view; the
+  // transcript auto-scrolls to the tail.
   std::vector<std::string> visible;
-  if (view.options_open) {
+  if (list_view && content_rows > 0) {
+    const std::size_t anchor = view.picker_open ? view.picker_selected : view.selected;
+    const auto rows = static_cast<std::size_t>(content_rows);
     std::size_t start = 0;
-    if (static_cast<int>(content.size()) > content_rows) {
-      const auto rows = static_cast<std::size_t>(content_rows);
-      if (view.selected >= rows) {
-        start = view.selected - rows + 1;
+    if (content.size() > rows) {
+      if (anchor >= rows) {
+        start = anchor - rows + 1;
       }
       start = std::min(start, content.size() - rows);
     }
-    for (std::size_t i = start;
-         i < content.size() && static_cast<int>(visible.size()) < content_rows; ++i) {
+    for (std::size_t i = start; i < content.size() && visible.size() < rows; ++i) {
       visible.push_back(content[i]);
     }
   } else if (static_cast<int>(content.size()) > content_rows) {
@@ -107,7 +116,9 @@ Frame render_frame(const TuiView& view, int width, int height) {
 
   Frame frame;
   std::string title = view.title + (view.busy ? "  *" : "");
-  if (view.options_open) {
+  if (view.picker_open) {
+    title += "  [Models]";
+  } else if (view.options_open) {
     title += "  [Options]";
   }
   frame.lines.push_back(pad(std::move(title), width));
@@ -116,7 +127,13 @@ Frame render_frame(const TuiView& view, int width, int height) {
   }
 
   std::string status = view.status;
-  if (view.options_open) {
+  if (view.picker_open) {
+    status = view.picker_title;
+    if (!view.picker_items.empty()) {
+      status += "  (" + std::to_string(view.picker_selected + 1) + "/" +
+                std::to_string(view.picker_items.size()) + ")";
+    }
+  } else if (view.options_open) {
     if (view.editing) {
       status = "editing " + view.settings[view.selected].label + " - Enter apply, Esc cancel";
     } else if (!view.settings.empty() && view.selected < view.settings.size()) {
@@ -125,9 +142,16 @@ Frame render_frame(const TuiView& view, int width, int height) {
   }
   frame.lines.push_back(pad(std::move(status), width));
 
-  // Bottom line: the overflow hint when browsing options, otherwise the prompt.
+  // Bottom line: the overflow hint when browsing lists, otherwise the prompt.
+  if (view.picker_open) {
+    frame.lines.push_back(pad("Up/Down select - Enter choose - Esc cancel", width));
+    frame.cursor_row = height - 1;
+    frame.cursor_col = 0;
+    return frame;
+  }
   if (view.options_open && !view.editing) {
-    frame.lines.push_back(pad("Up/Down select - Enter edit/toggle - Esc close", width));
+    frame.lines.push_back(
+        pad("Up/Down select - Enter edit/toggle - Ctrl-S save - Esc close", width));
     frame.cursor_row = height - 1;
     frame.cursor_col = 0;
     return frame;

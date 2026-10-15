@@ -1,8 +1,16 @@
 #include <gtest/gtest.h>
 
+#include <filesystem>
+#include <fstream>
 #include <memory>
+#include <nlohmann/json.hpp>
+#include <sstream>
 #include <string>
 #include <string_view>
+
+#if !defined(_WIN32)
+#include <unistd.h>
+#endif
 
 #include "../agent/mock_transport.hpp"
 #include "freecoder/sdk/client.hpp"
@@ -68,6 +76,69 @@ TEST(TuiBackend, SetSettingMergesConfigAndRebuildsProvider) {
   EXPECT_EQ(find_setting(settings, "model.provider")->value, "openrouter");
   EXPECT_EQ(find_setting(settings, "model.temperature")->value, "0.5");
   EXPECT_EQ(find_setting(settings, "model.stream")->value, "true");
+}
+
+TEST(TuiBackend, SelectingOpenRouterSetsEndpoint) {
+  auto created = sdk::Client::create(sdk::ClientOptions{.load_plugins = false});
+  ASSERT_TRUE(created.has_value()) << created.error().message();
+  auto client = std::move(*created);
+
+  agent::test::MockHttpClient http;
+  auto backend = make_local_backend(*client, &http, 0);
+
+  ASSERT_TRUE(backend->set_setting("model.provider", "openrouter").empty());
+  auto base = client->config().find("model.base_url");
+  ASSERT_TRUE(base.has_value());
+  EXPECT_EQ(base->get<std::string>(), "https://openrouter.ai/api/v1");
+}
+
+TEST(TuiBackend, ListProviderModelsUsesSource) {
+  auto created = sdk::Client::create(sdk::ClientOptions{.load_plugins = false});
+  ASSERT_TRUE(created.has_value()) << created.error().message();
+  auto client = std::move(*created);
+  client->merge_config(
+      {{"model", {{"provider", "openai"}, {"base_url", "https://api.openai.com/v1"}}}});
+
+  agent::test::MockHttpClient http;
+  http.response.status = 200;
+  http.response.body = R"({"data":[{"id":"gpt-4o-mini"}]})";
+
+  auto backend = make_local_backend(*client, &http, 0);
+  const auto models = backend->list_provider_models();
+  ASSERT_EQ(models.size(), 1U);
+  EXPECT_EQ(models.front(), "gpt-4o-mini");
+  EXPECT_EQ(http.last_request.url, "https://api.openai.com/v1/models");
+}
+
+TEST(TuiBackend, SaveSettingsPersistsChangedKeysWithoutSecrets) {
+  const auto dir = std::filesystem::temp_directory_path() /
+                   ("freecoder-tui-persist-" + std::to_string(::getpid()));
+  std::filesystem::create_directories(dir);
+  {
+    auto created =
+        sdk::Client::create(sdk::ClientOptions{.project_root = dir, .load_plugins = false});
+    ASSERT_TRUE(created.has_value()) << created.error().message();
+    auto client = std::move(*created);
+
+    agent::test::MockHttpClient http;
+    auto backend = make_local_backend(*client, &http, 0);
+    ASSERT_TRUE(backend->set_setting("model.provider", "openrouter").empty());
+    ASSERT_TRUE(backend->set_setting("model.name", "openai/gpt-4o-mini").empty());
+    ASSERT_TRUE(backend->set_setting("model.api_key", "sk-secret").empty());
+    EXPECT_TRUE(backend->save_settings().empty());
+  }
+
+  std::ifstream input(dir / "freecoder.jsonc");
+  ASSERT_TRUE(input.good());
+  std::ostringstream buffer;
+  buffer << input.rdbuf();
+  const auto document = nlohmann::json::parse(buffer.str());
+  EXPECT_EQ(document["model"]["provider"], "openrouter");
+  EXPECT_EQ(document["model"]["name"], "openai/gpt-4o-mini");
+  EXPECT_FALSE(document["model"].contains("api_key"));  // Secrets are never written.
+
+  std::error_code ec;
+  std::filesystem::remove_all(dir, ec);
 }
 
 TEST(TuiBackend, RejectsUnknownKeyAndBadValues) {

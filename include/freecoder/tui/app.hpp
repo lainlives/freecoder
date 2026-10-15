@@ -30,6 +30,14 @@ class Backend {
   // NOLINTNEXTLINE(bugprone-easily-swappable-parameters)
   virtual std::string set_setting(const std::string& key, std::string value) = 0;
 
+  /// Persist the settings changed this session. Returns an empty string on
+  /// success, or a human-readable error message.
+  virtual std::string save_settings() = 0;
+
+  /// Model ids available from the configured provider's source, for the model
+  /// picker. Empty when the source cannot be reached.
+  [[nodiscard]] virtual std::vector<std::string> list_provider_models() = 0;
+
   /// Run the agent for `prompt`. `on_delta` receives streamed assistant text.
   /// Returns transcript lines to append. Blocking; called on a worker thread.
   virtual std::vector<std::string> run(const std::string& prompt,

@@ -34,6 +34,12 @@ struct TuiApp::Impl {
   bool options_open = false;
   bool editing = false;
 
+  // Model picker state.
+  bool picker_open = false;
+  std::vector<std::string> picker_items;
+  std::size_t picker_selected = 0;
+  std::string picker_title;
+
   std::mutex mutex;
   std::string pending_delta;
   std::vector<std::string> pending_result;
@@ -59,6 +65,10 @@ struct TuiApp::Impl {
     view.editing = editing;
     view.edit_input = edit_editor.text();
     view.edit_cursor = edit_editor.cursor();
+    view.picker_open = picker_open;
+    view.picker_items = picker_items;
+    view.picker_selected = picker_selected;
+    view.picker_title = picker_title;
     const Terminal::Size size = terminal.size();
     terminal.draw(render_frame(view, size.width, size.height));
   }
@@ -83,11 +93,35 @@ struct TuiApp::Impl {
     editing = false;
   }
 
+  void open_picker() {
+    status = "loading models…";
+    draw();  // Show the loading hint before the (blocking) fetch.
+    auto models = backend->list_provider_models();
+    if (models.empty()) {
+      status = "no models found (check provider and endpoint)";
+      return;
+    }
+    std::string provider = "openai";
+    for (const auto& setting : settings) {
+      if (setting.key == "model.provider") {
+        provider = setting.value;
+      }
+    }
+    picker_items = std::move(models);
+    picker_selected = 0;
+    picker_title = "Model - " + provider;
+    picker_open = true;
+  }
+
   void activate_selected() {
     if (settings.empty()) {
       return;
     }
     const Setting& setting = settings.at(selected);
+    if (setting.key == "model.name") {
+      open_picker();
+      return;
+    }
     if (setting.cycles()) {
       const std::string next = next_value(setting);
       if (const std::string error = backend->set_setting(setting.key, next); !error.empty()) {
@@ -204,6 +238,11 @@ struct TuiApp::Impl {
       case KeyType::CtrlO:
         close_options();
         return;
+      case KeyType::CtrlS: {
+        const std::string error = backend->save_settings();
+        status = error.empty() ? "settings saved" : "save failed: " + error;
+        return;
+      }
       case KeyType::Up:
         if (selected > 0) {
           --selected;
@@ -217,6 +256,42 @@ struct TuiApp::Impl {
       case KeyType::Enter:
         activate_selected();
         return;
+      case KeyType::CtrlC:
+        running.store(false);
+        return;
+      default:
+        return;
+    }
+  }
+
+  void handle_picker_key(const Key& key) {
+    switch (key.type) {
+      case KeyType::Escape:
+        picker_open = false;
+        picker_items.clear();
+        return;
+      case KeyType::Up:
+        if (picker_selected > 0) {
+          --picker_selected;
+        }
+        return;
+      case KeyType::Down:
+        if (!picker_items.empty() && picker_selected + 1 < picker_items.size()) {
+          ++picker_selected;
+        }
+        return;
+      case KeyType::Enter: {
+        const std::string chosen = picker_items.at(picker_selected);
+        if (const std::string error = backend->set_setting("model.name", chosen); !error.empty()) {
+          status = "config error: " + error;
+        } else {
+          status = "model = " + chosen;
+        }
+        picker_open = false;
+        picker_items.clear();
+        refresh_settings();
+        return;
+      }
       case KeyType::CtrlC:
         running.store(false);
         return;
@@ -263,6 +338,10 @@ struct TuiApp::Impl {
   }
 
   void handle_key(const Key& key) {
+    if (picker_open) {
+      handle_picker_key(key);
+      return;
+    }
     if (editing) {
       handle_edit_key(key);
       return;

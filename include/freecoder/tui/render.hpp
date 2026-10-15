@@ -25,6 +25,12 @@ struct TuiView {
   bool editing = false;           ///< Editing the selected setting's value.
   std::string edit_input;         ///< Value buffer while editing.
   std::size_t edit_cursor = 0;    ///< Cursor within `edit_input`.
+
+  // Model picker submenu.
+  bool picker_open = false;               ///< Draw the model list.
+  std::vector<std::string> picker_items;  ///< Candidate model ids.
+  std::size_t picker_selected = 0;        ///< Highlighted model.
+  std::string picker_title;               ///< Header for the picker, e.g. "Model (openrouter)".
 };
 
 /// A rendered frame: exactly `height` lines, each at most `width` columns, plus
