@@ -97,6 +97,7 @@ Locally (no server) the same applies with `--session-db PATH --session ID`. The
 | GET    | `/v1/tools`                | List registered tools                    |
 | POST   | `/v1/tools/:id/invoke`     | Invoke a tool; body `{"input": {...}}`   |
 | GET    | `/v1/models`               | Models (live catalogue or built-in)      |
+| GET    | `/v1/config`               | Provider/model/sampling settings (no key)|
 | POST   | `/v1/registry/resolve`     | Resolve a model + fallback chain         |
 | POST   | `/v1/agent/run`            | Run the agent; body `{"prompt": "..."}`  |
 | POST   | `/v1/sessions`             | Create a session                         |
