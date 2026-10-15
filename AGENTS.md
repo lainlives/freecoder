@@ -70,6 +70,7 @@ The warning policy lives in `cmake/CompilerWarnings.cmake`. CI builds should set
 | Logging         | `core/log.hpp`                     | spdlog facade                        |
 | Async           | `core/scheduler.hpp`, `core/future.hpp`, `core/cancellation.hpp` | thread pool, futures, cancellation |
 | Agent           | `agent/agent.hpp`, `agent/model.hpp`, `agent/message.hpp` | agent loop, providers, messages |
+| Providers       | `agent/openai_compat.hpp`, `agent/transport.hpp` | OpenAI-compatible + OpenRouter, HTTP transport |
 | Sessions        | `agent/session.hpp`                | SQLite persistence + event log       |
 | Tools           | `plugin/tool.hpp`                  | `ITool`, `ToolDescriptor`, `ToolContext` |
 | Plugins         | `plugin/plugin.hpp`, `plugin/context.hpp` | `IPlugin`, lifecycle metadata  |
@@ -97,6 +98,7 @@ Conventional Commits: `feat:`, `fix:`, `docs:`, `test:`, `build:`, `refactor:`,
 ## Roadmap
 
 The multi-phase plan lives in [`docs/PORT_PLAN.md`](docs/PORT_PLAN.md). Phases 0
-(build system, core primitives, plugin API, SDK façade, tests) and 1 (async
-runtime, agent loop, session store) are complete. Next: real model providers and
-network transports.
+and 1 are complete, and Phase 2 (model providers) is in progress: the
+OpenAI-compatible provider covers llama-server, OpenRouter and OpenAI with SSE
+streaming and tool calling. Next: the Anthropic Messages API, a local llama.cpp
+binding, and a model registry.

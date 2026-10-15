@@ -10,6 +10,7 @@ add_executable(freecoder_tests
   plugin/registry_test.cpp
   agent/agent_test.cpp
   agent/session_test.cpp
+  agent/openai_compat_test.cpp
 )
 
 target_link_libraries(freecoder_tests

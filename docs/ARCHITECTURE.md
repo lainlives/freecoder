@@ -71,6 +71,11 @@ to the client's tools and persists the transcript to a session store.
 - **message / model** — `Message`/`Part` (text, tool call, tool result) with
   JSON round-tripping, and a `ModelProvider` interface with a `ScriptedModel`
   for tests and local development.
+- **providers / transport** — `OpenAICompatibleProvider` speaks the OpenAI
+  chat-completions schema, covering llama.cpp's `llama-server`, OpenRouter and
+  OpenAI over a pluggable `HttpClient` (a libcurl implementation is provided).
+  It supports SSE streaming (deltas published as `model.delta`), sanitizes tool
+  names to the OpenAI character set, and maps HTTP errors to `ErrorCode`s.
 - **agent** — the loop: Planning → `ModelProvider::generate` → Acting (invoke
   tools) → Observing → repeat, until the model stops requesting tools or the
   step budget is exhausted. Per-step and per-tool timeouts are enforced by

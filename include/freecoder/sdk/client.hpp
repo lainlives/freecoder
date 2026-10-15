@@ -71,6 +71,7 @@ class Client {
 
   // -- Accessors -------------------------------------------------------------
   [[nodiscard]] core::EventBus& bus() noexcept;
+  [[nodiscard]] std::shared_ptr<core::EventBus> bus_ptr() const noexcept { return bus_; }
   [[nodiscard]] plugin::ToolRegistry& tools() noexcept;
   [[nodiscard]] plugin::PluginManager& plugins() noexcept;
   [[nodiscard]] const core::Config& config() const noexcept;

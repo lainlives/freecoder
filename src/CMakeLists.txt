@@ -82,6 +82,8 @@ add_library(freecoder_agent STATIC
   agent/model.cpp
   agent/agent.cpp
   agent/session.cpp
+  agent/transport.cpp
+  agent/openai_compat.cpp
 )
 add_library(freecoder::agent ALIAS freecoder_agent)
 

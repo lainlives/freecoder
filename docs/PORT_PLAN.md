@@ -65,15 +65,22 @@ CLI.
 
 ---
 
-## Phase 2 — Model & provider layer [ ]
+## Phase 2 — Model & provider layer [-]
 
-- [ ] **2.1 Provider abstraction**: `ModelProvider` interface (chat, stream, count tokens)
-- [ ] **2.2 Implementations**: OpenAI-compatible, Anthropic, local (llama.cpp) adapters
-- [ ] **2.3 Streaming**: SSE/NDJSON parsing feeding the event bus
+- [x] **2.1 Provider abstraction**: `ModelProvider` interface (chat + tool calls)
+- [x] **2.2 Implementations**: OpenAI-compatible (`llama-server`) and OpenRouter
+      via a shared `OpenAICompatibleProvider`
+- [x] **2.3 Streaming**: SSE parsing feeding the event bus (`model.delta`)
 - [ ] **2.4 Model registry**: capability + pricing metadata, health checks, fallbacks
-- [ ] **2.5 Tool-calling bridge**: map descriptors ⇄ provider tool schemas
+- [x] **2.5 Tool-calling bridge**: descriptors ⇄ OpenAI tool schemas, with
+      wire-name sanitization and reverse mapping
 
-**Exit criteria:** streaming chat with tool calls against at least one provider.
+Remaining sub-items: the native Anthropic Messages API, a local in-process
+llama.cpp binding, and a model registry with fallbacks.
+
+**Exit criteria met:** streaming chat with tool calls against an OpenAI-compatible
+provider is covered by tests over a mock transport, and is reachable from the CLI
+(`freecoder --provider openrouter|llama --model … agent "…"`).
 
 ---
 

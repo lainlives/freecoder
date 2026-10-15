@@ -37,8 +37,10 @@ teams that want:
   a message/model-provider abstraction, and a SQLite-backed session store with
   context-window accounting.
 
-A model-and-tool conversation now runs end-to-end (see `freecoder agent`); a
-real network model provider and server transports are future phases.
+A model-and-tool conversation runs end-to-end (see `freecoder agent`), and
+**Phase 2** providers are landing: an OpenAI-compatible provider covers
+llama.cpp's `llama-server`, OpenRouter and OpenAI, with SSE streaming and tool
+calling. See [`docs/PROVIDERS.md`](docs/PROVIDERS.md).
 
 ## Layout
 
@@ -124,6 +126,10 @@ freecoder --plugin build/out/lib call echo.reverse '{"text":"freecoder"}'
 freecoder agent "reverse this text"
 # -> assistant calls core.echo, receives the result, then finishes
 
+# ...or against a real provider
+freecoder --provider llama --endpoint http://127.0.0.1:8080/v1 --model local agent "hi"
+freecoder --provider openrouter --model openai/gpt-4o-mini agent "hi"
+
 # Start the engine (loads plugins, initializes them)
 freecoder --plugin build/out/lib run
 ```
@@ -186,6 +192,7 @@ ctest --test-dir build --output-on-failure
 
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — how the pieces fit together
 - [`docs/PLUGIN_API.md`](docs/PLUGIN_API.md) — plugin + tool authoring guide
+- [`docs/PROVIDERS.md`](docs/PROVIDERS.md) — model providers (llama-server, OpenRouter)
 - [`docs/PORT_PLAN.md`](docs/PORT_PLAN.md) — the full multi-phase roadmap
 
 ## Contributing
