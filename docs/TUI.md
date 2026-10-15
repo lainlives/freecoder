@@ -35,11 +35,12 @@ freecoder --server http://127.0.0.1:8787 --token "$TOKEN" tui
 `/config` (or **Ctrl-O**) opens an overlay for editing configuration at runtime:
 
 - **Up/Down** move between settings; **Enter** edits or toggles the selection;
-  **Esc** closes the menu.
-- Typed settings (Model, Base URL, API key, Temperature, Top P, Max tokens,
-  Timeout) open an inline editor; **Enter** applies, **Esc** cancels.
+  **Esc** closes the menu; **Ctrl-S** saves.
+- Typed settings (Base URL, API key, Temperature, Top P, Max tokens, Timeout)
+  open an inline editor; **Enter** applies, **Esc** cancels.
 - Boolean and enum settings (Provider, Stream, Log level) cycle through their
   values on **Enter**.
+- **Model** opens a picker that lists models from the configured source.
 
 The menu covers the provider settings, OpenRouter's sampling parameters
 (`model.temperature`, `model.top_p`, `model.max_tokens`, `model.stream`) and the
@@ -47,11 +48,35 @@ engine log level. Changes are applied to the running config immediately: the
 local backend rebuilds its model provider, so a new model or provider takes
 effect on the next prompt. The API key is masked in the list.
 
+### Provider endpoints
+
+Selecting a provider auto-fills its canonical endpoint into `model.base_url`
+(OpenRouter → `https://openrouter.ai/api/v1`, OpenAI → `https://api.openai.com/v1`,
+Anthropic → `https://api.anthropic.com`, llama.cpp → `http://127.0.0.1:8080/v1`),
+so a single toggle is usually enough. You can still override the base URL
+afterwards.
+
+### Model picker
+
+Choosing **Model** and pressing **Enter** opens a submenu that fetches the list
+from the provider's own source and lets you pick one (Up/Down, Enter, Esc):
+
+- **OpenRouter** — its catalogue (`GET https://openrouter.ai/api/v1/models`).
+- **OpenAI-compatible / llama-server** — `<base_url>/models`.
+- **Anthropic** — the Anthropic Models API.
+
+Selecting an entry sets `model.name`. The request uses `model.api_key` when set
+(and `OPENROUTER_API_KEY` for OpenRouter).
+
+### Saving
+
+**Ctrl-S** writes the settings changed this session to your project config
+(`freecoder.json`/`.jsonc`, creating `freecoder.jsonc` if none exists); existing
+file content is preserved. The API key is **never** written to disk — keep it in
+the environment (`OPENROUTER_API_KEY`) or the config file's `model.api_key`.
+
 Against a remote server (`--server`) the settings are read from the server's
 `GET /v1/config` and are read-only — edit configuration on the server instead.
-
-> Options edited here live for the session only; to persist them, put the same
-> keys in `freecoder.jsonc`.
 
 Each TUI run keeps a single session, so earlier turns remain in context for
 follow-up prompts (against a local engine or a remote server).
