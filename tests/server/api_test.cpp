@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "freecoder/agent/model.hpp"
+#include "freecoder/agent/model_catalog.hpp"
 #include "freecoder/core/cancellation.hpp"
 #include "freecoder/core/event.hpp"
 #include "freecoder/plugin/registry.hpp"
@@ -18,6 +19,7 @@
 #include "freecoder/server/http.hpp"
 
 #if defined(FREECODER_HAVE_CURL)
+#include "../agent/mock_transport.hpp"
 #include "freecoder/agent/transport.hpp"
 #endif
 
@@ -32,7 +34,7 @@ using nlohmann::json;
 /// client that talks to it over loopback TCP.
 class ApiFixture {
  public:
-  ApiFixture() : provider_("mock") {
+  explicit ApiFixture(agent::ModelCatalogue* catalogue = nullptr) : provider_("mock") {
     auto created = sdk::Client::create(sdk::ClientOptions{.load_plugins = false});
     client_ = std::move(*created);
     (void)client_->start();
@@ -42,6 +44,7 @@ class ApiFixture {
     ApiContext context;
     context.client = client_.get();
     context.provider = &provider_;
+    context.catalogue = catalogue;
     context.shutdown = shutdown_->token();
 
     ServerOptions server_options;
@@ -101,6 +104,29 @@ TEST(ServerApi, ListsToolsAndModels) {
   auto models = fixture.api().list_models();
   ASSERT_TRUE(models.has_value());
   EXPECT_GT(models->at("models").size(), 0U);
+}
+
+TEST(ServerApi, ModelsUsesLiveCatalogue) {
+  agent::test::MockHttpClient http;
+  http.response.status = 200;
+  nlohmann::json body;
+  body["data"] =
+      nlohmann::json::array({{{"id", "acme/live-model"},
+                              {"name", "Acme Live"},
+                              {"context_length", 8192},
+                              {"architecture", {{"output_modalities", {"text"}}}},
+                              {"pricing", {{"prompt", "0.000001"}, {"completion", "0.000002"}}},
+                              {"supported_parameters", {"tools"}}}});
+  http.response.body = body.dump();
+
+  agent::ModelCatalogue catalogue;
+  catalogue.configure(&http);
+
+  ApiFixture fixture(&catalogue);
+  auto models = fixture.api().list_models();
+  ASSERT_TRUE(models.has_value()) << models.error().message();
+  ASSERT_EQ(models->at("models").size(), 1U);
+  EXPECT_EQ(models->at("models")[0].at("id"), "acme/live-model");
 }
 
 TEST(ServerApi, InvokesTool) {

@@ -86,6 +86,7 @@ Router make_router(ApiContext context) {
   Router router;
   sdk::Client* client = context.client;
   agent::ModelProvider* provider = context.provider;
+  agent::ModelCatalogue* catalogue = context.catalogue;
   const core::CancellationToken shutdown = context.shutdown;
 
   router.get("/health", [client](const Request&) {
@@ -103,16 +104,17 @@ Router make_router(ApiContext context) {
     return Response::json(200, json{{"tools", std::move(tools)}});
   });
 
-  router.get("/v1/models", [](const Request&) {
+  router.get("/v1/models", [catalogue](const Request&) {
+    const std::vector<agent::ModelInfo> available =
+        catalogue != nullptr ? catalogue->list() : agent::ModelRegistry::with_defaults().list();
     json models = json::array();
-    const agent::ModelRegistry registry = agent::ModelRegistry::with_defaults();
-    for (const auto& info : registry.list()) {
+    for (const auto& info : available) {
       models.push_back(model_json(info));
     }
     return Response::json(200, json{{"models", std::move(models)}});
   });
 
-  router.post("/v1/registry/resolve", [](const Request& request) {
+  router.post("/v1/registry/resolve", [catalogue](const Request& request) {
     auto body = request.json();
     if (!body) {
       return Response::error(400, body.error().message());
@@ -121,7 +123,14 @@ Router make_router(ApiContext context) {
     if (id.empty()) {
       return Response::error(400, "field 'model' is required");
     }
-    const agent::ModelRegistry registry = agent::ModelRegistry::with_defaults();
+    agent::ModelRegistry registry;
+    if (catalogue != nullptr) {
+      for (auto& info : catalogue->list()) {
+        registry.add(std::move(info));
+      }
+    } else {
+      registry = agent::ModelRegistry::with_defaults();
+    }
     auto info = registry.find(id);
     if (!info) {
       return Response::error(404, "unknown model: " + id);

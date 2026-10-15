@@ -524,7 +524,30 @@ int command_serve(const std::string& host, std::uint16_t port, const ProviderOpt
 #endif
 
   auto shutdown = std::make_shared<core::CancellationSource>();
-  server::ApiContext context{client.get(), provider.get(), shutdown->token()};
+
+  // Live model catalogue for /v1/models. Enabled by default but configurable
+  // via server.live_models; when disabled (or without libcurl) the endpoint
+  // falls back to the built-in registry.
+  agent::ModelCatalogue catalogue;
+  bool live_models = true;
+  if (auto configured = client->config().find("server.live_models");
+      configured && configured->is_boolean()) {
+    live_models = configured->get<bool>();
+  }
+  bool catalogue_online = false;
+#if defined(FREECODER_HAVE_CURL)
+  std::unique_ptr<agent::CurlHttpClient> catalogue_http;
+  if (live_models) {
+    catalogue_http = std::make_unique<agent::CurlHttpClient>();
+    catalogue.configure(catalogue_http.get(), std::chrono::minutes(5),
+                        std::chrono::milliseconds{5000}, agent::openrouter_api_key_from_env());
+    catalogue_online = true;
+  }
+#else
+  (void)live_models;
+#endif
+
+  server::ApiContext context{client.get(), provider.get(), &catalogue, shutdown->token()};
 
   // Auth token: flag/env first, then server.token from config.
   if (auth_token.empty()) {
@@ -550,6 +573,7 @@ int command_serve(const std::string& host, std::uint16_t port, const ProviderOpt
   std::cout << "freecoder server listening on " << server.url() << "\n";
   std::cout << "model provider: " << (provider ? "enabled" : "none")
             << "  (set model.* in config or use --provider)\n";
+  std::cout << "model catalogue: " << (catalogue_online ? "live (openrouter)" : "built-in") << "\n";
   if (auth_token.empty()) {
     std::cout << "auth: disabled (set server.token, --token, or FREECODER_SERVER_TOKEN)\n";
   } else {
