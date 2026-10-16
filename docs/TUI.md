@@ -24,6 +24,7 @@ freecoder --server http://127.0.0.1:8787 --token "$TOKEN" tui
   | `/help`   | List commands                            |
   | `/tools`  | List registered tools                    |
   | `/models` | List known models from the registry      |
+  | `/todos`  | Show the current session todo list       |
   | `/config` | Open the options menu (also `/settings`) |
   | `/clear`  | Clear the transcript                     |
   | `/quit`   | Exit (also `/exit`)                      |
@@ -107,7 +108,6 @@ remote backend subscribes to the server's `/v1/events` feed, so partial
 responses are shown as they arrive.
 
 ## Diff display
-
 When a tool result carries a `diff` field — the built-in `file.write` and
 `file.edit` tools emit a unified diff — the TUI renders it inline: additions in
 green (`+`), deletions in red (`-`), hunk/file headers bold. The renderer walks
@@ -116,3 +116,11 @@ each `LineStyle` onto an ANSI attribute.
 
 > The TUI requires an interactive terminal; if stdin/stdout are not a TTY it
 > prints a message and exits.
+
+## Todos
+
+When the agent uses `todo.write`, the TUI shows the list at the end of the turn
+(`[ ]` pending, `[~]` in progress, `[x]` done, `[-]` cancelled, with priority in
+parentheses). `/todos` prints the current list on demand. The local backend reads
+it through the `todo.read` tool; a remote session reports that todos live on the
+server.
