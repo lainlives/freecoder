@@ -54,10 +54,12 @@ The engine registers a small set of core tools before plugins load:
 | `file.read`  | Read a text file.                                          |
 | `file.write` | Write a text file; returns a unified `diff` of the change. |
 | `file.edit`  | Replace an exact string; returns a unified `diff`.         |
+| `file.patch` | Apply a unified diff to the file(s) it names.              |
 | `file.list`  | List a directory.                                          |
 | `file.glob`  | Find files by glob (`*`, `?`, `**` across directories).    |
 | `file.grep`  | Search file contents with a regular expression.            |
 | `shell.run`  | Run a command via `/bin/sh` (capability `shell`).          |
+| `web.fetch`  | GET a URL, returning text (HTML stripped; capability `net`). |
 | `core.echo`  | Echo the input (used in tests and smoke checks).           |
 
 `file.write` and `file.edit` compute a unified diff with
@@ -69,6 +71,12 @@ The engine registers a small set of core tools before plugins load:
 `timeout_ms` (the child's process group is killed on timeout); a host capability
 policy can gate it via the `shell` capability. `file.glob` and `file.grep` skip
 unreadable entries and cap results (`max_results`, default 200).
+
+`file.patch` applies a unified diff (as produced by `file.edit`/`file.write` or a
+`git diff`): it parses `---`/`+++` headers and `@@` hunks and matches context
+strictly, so a stale hunk fails with `FailedPrecondition` rather than corrupting
+a file. `web.fetch` performs an HTTP(S) `GET`, returns the body (optionally
+HTML→text), and is gated by the `net` capability.
 
 ## Lifecycle
 
