@@ -32,3 +32,31 @@ endif()
 if(FREECODER_ENABLE_ASAN AND FREECODER_ENABLE_TSAN)
   message(FATAL_ERROR "AddressSanitizer and ThreadSanitizer are mutually exclusive.")
 endif()
+
+# ---- GPU support options ---------------------------------------------------
+option(FREECODER_ENABLE_HIP "Enable HIP (ROCm) support" OFF)
+option(FREECODER_ENABLE_VULKAN "Enable Vulkan support" OFF)
+
+if(FREECODER_ENABLE_HIP)
+  message(STATUS "Enabling HIP/ROCm support")
+  set(CMAKE_MODULE_PATH "${CMAKE_MODULE_PATH};${FREECODER_CMAKE_DIR}/hip")
+  
+  # Detect HIP installation
+  find_package(HIP REQUIRED)
+  find_package(HIPL REQUIRED)
+  
+  add_compile_definitions(FREECODER_HAVE_HIP=1)
+  add_library(freecoder::hip ALIAS freecoder::plugin_llama)
+else()
+  message(STATUS "HIP/ROCm support disabled")
+endif()
+
+if(FREECODER_ENABLE_VULKAN)
+  message(STATUS "Enabling Vulkan support")
+  find_package(Vulkan REQUIRED)
+  
+  add_compile_definitions(FREECODER_HAVE_VULKAN=1)
+  add_library(freecoder::vulkan ALIAS freecoder::plugin_llama)
+else()
+  message(STATUS "Vulkan support disabled")
+endif()

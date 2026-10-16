@@ -18,6 +18,12 @@ project(
   LANGUAGES C CXX
 )
 
+# Detect if running with ROCm compiler
+if(CMAKE_CXX_COMPILER_ID STREQUAL "HIP")
+  set(FREECODER_ENABLE_HIP ON CACHE BOOL "" FORCE)
+elseif(CMAKE_CXX_COMPILER_ID STREQUAL "HIPCC")
+  set(FREECODER_ENABLE_HIP ON CACHE BOOL "" FORCE)
+endif()
 # ---- Global language settings ---------------------------------------------
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
