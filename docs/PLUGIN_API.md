@@ -49,18 +49,26 @@ Rules:
 
 The engine registers a small set of core tools before plugins load:
 
-| Tool         | Purpose                                                   |
-| ------------ | --------------------------------------------------------- |
-| `file.read`  | Read a text file.                                         |
+| Tool         | Purpose                                                    |
+| ------------ | ---------------------------------------------------------- |
+| `file.read`  | Read a text file.                                          |
 | `file.write` | Write a text file; returns a unified `diff` of the change. |
 | `file.edit`  | Replace an exact string; returns a unified `diff`.         |
-| `file.list`  | List a directory.                                         |
-| `core.echo`  | Echo the input (used in tests and smoke checks).          |
+| `file.list`  | List a directory.                                          |
+| `file.glob`  | Find files by glob (`*`, `?`, `**` across directories).    |
+| `file.grep`  | Search file contents with a regular expression.            |
+| `shell.run`  | Run a command via `/bin/sh` (capability `shell`).          |
+| `core.echo`  | Echo the input (used in tests and smoke checks).           |
 
 `file.write` and `file.edit` compute a unified diff with
 `freecoder::core::unified_diff` and include it in the result under `diff`
 (alongside `added`/`removed` counts), so a UI can render the change — see the
 [diff display](TUI.md#diff-display) in the TUI.
+
+`shell.run` captures combined stdout/stderr, an `exit_code`, and enforces a
+`timeout_ms` (the child's process group is killed on timeout); a host capability
+policy can gate it via the `shell` capability. `file.glob` and `file.grep` skip
+unreadable entries and cap results (`max_results`, default 200).
 
 ## Lifecycle
 
