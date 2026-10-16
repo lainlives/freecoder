@@ -5,7 +5,7 @@ on: [push, pull_request]
 jobs:
   build-rocmin-gfx900:
     runs-on: ubuntu-24.04
-    container: rocm/dev-ubuntu-26.04
+    container: rocm/dev-ubuntu-24.04:7.2.4
 
     steps:
       - name: Free Disk Space (Ubuntu)
@@ -44,7 +44,7 @@ jobs:
 
   build-rocmin-gfx1201:
     runs-on: ubuntu-24.04
-    container: rocm/dev-ubuntu-26.04
+    container: rocm/dev-ubuntu-24.04:7.2.4
 
     steps:
       - name: Free Disk Space (Ubuntu)
@@ -82,7 +82,7 @@ jobs:
 
   build-rocmin-default:
     runs-on: ubuntu-24.04
-    container: rocm/dev-ubuntu-26.04
+    container: rocm/dev-ubuntu-24.04:7.2.4
 
     steps:
       - name: Free Disk Space (Ubuntu)
