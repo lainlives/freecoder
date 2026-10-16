@@ -5,7 +5,7 @@ and SDK. Phases are ordered; some phases overlap.
 
 Status: `[x]` done · `[-]` in progress · `[ ]` not started.
 
-Current: 177 GoogleTest cases green under the `debug` preset.
+Current: 193 GoogleTest cases green under the `debug` preset.
 
 ---
 

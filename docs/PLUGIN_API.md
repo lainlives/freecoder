@@ -45,6 +45,23 @@ Rules:
 3. Never throw from `invoke`; return an `Error` instead.
 4. Poll `ToolContext::is_cancelled()` in long-running work.
 
+## Built-in tools
+
+The engine registers a small set of core tools before plugins load:
+
+| Tool         | Purpose                                                   |
+| ------------ | --------------------------------------------------------- |
+| `file.read`  | Read a text file.                                         |
+| `file.write` | Write a text file; returns a unified `diff` of the change. |
+| `file.edit`  | Replace an exact string; returns a unified `diff`.         |
+| `file.list`  | List a directory.                                         |
+| `core.echo`  | Echo the input (used in tests and smoke checks).          |
+
+`file.write` and `file.edit` compute a unified diff with
+`freecoder::core::unified_diff` and include it in the result under `diff`
+(alongside `added`/`removed` counts), so a UI can render the change — see the
+[diff display](TUI.md#diff-display) in the TUI.
+
 ## Lifecycle
 
 ```

@@ -106,5 +106,13 @@ Streaming: the local backend subscribes to the event bus (`model.delta`) and the
 remote backend subscribes to the server's `/v1/events` feed, so partial
 responses are shown as they arrive.
 
+## Diff display
+
+When a tool result carries a `diff` field — the built-in `file.write` and
+`file.edit` tools emit a unified diff — the TUI renders it inline: additions in
+green (`+`), deletions in red (`-`), hunk/file headers bold. The renderer walks
+the unified diff (`tui::render_diff`) into styled lines, and the terminal maps
+each `LineStyle` onto an ANSI attribute.
+
 > The TUI requires an interactive terminal; if stdin/stdout are not a TTY it
 > prints a message and exits.
