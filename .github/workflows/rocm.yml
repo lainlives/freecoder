@@ -5,7 +5,7 @@ on: [push, pull_request]
 jobs:
   build-rocmin-gfx900:
     runs-on: ubuntu-24.04
-    container: rocm/dev-ubuntu-24.04:10.1
+    container: rocm/rocm/dev-ubuntu-26.04
 
     steps:
       - name: Checkout Code
@@ -35,7 +35,7 @@ jobs:
 
   build-rocmin-gfx1201:
     runs-on: ubuntu-24.04
-    container: rocm/dev-ubuntu-24.04:10.1
+    container: rocm/rocm/dev-ubuntu-26.04
 
     steps:
       - name: Checkout Code
@@ -65,7 +65,7 @@ jobs:
 
   build-rocmin-default:
     runs-on: ubuntu-24.04
-    container: rocm/dev-ubuntu-24.04:10.1
+    container: rocm/rocm/dev-ubuntu-26.04
 
     steps:
       - name: Checkout Code
