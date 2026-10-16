@@ -6,18 +6,36 @@
 
 include(CMakeFindDependencyMacro)
 include(FeatureSummary)
+include(FetchContent)
 
-# ---- Threads (required) ----------------------------------------------------
+# ---- Threads (Internal OS feature - remains find_package) ------------------
 find_package(Threads REQUIRED)
 
 # ---- nlohmann_json (required) ----------------------------------------------
-find_package(nlohmann_json 3.11 REQUIRED)
+FetchContent_Declare(
+    nlohmann_json
+    GIT_REPOSITORY https://github.com
+    GIT_TAG        v3.11.3
+    OVERRIDE_FIND_PACKAGE
+)
 
 # ---- fmt (required) --------------------------------------------------------
-find_package(fmt 10 REQUIRED)
+FetchContent_Declare(
+    fmt
+    GIT_REPOSITORY https://github.com/fmtlib/fmt.git
+    GIT_TAG        10.2.1
+    OVERRIDE_FIND_PACKAGE
+)
 
 # ---- spdlog (required) -----------------------------------------------------
-find_package(spdlog 1.11 REQUIRED)
+FetchContent_Declare(
+    spdlog
+    GIT_REPOSITORY https://github.com/gabime/spdlog.git
+    GIT_TAG        v1.11.0
+    OVERRIDE_FIND_PACKAGE
+)
+
+FetchContent_MakeAvailable(nlohmann_json fmt spdlog)
 
 # ---- OpenSSL / crypto (optional) -------------------------------------------
 if(FREECODER_ENABLE_CRYPTO)
