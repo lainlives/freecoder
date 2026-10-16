@@ -1,4 +1,5 @@
 #include "freecoder/tui/app.hpp"
+#include "freecoder/agent/context_window.hpp"
 
 #include <atomic>
 #include <iostream>
