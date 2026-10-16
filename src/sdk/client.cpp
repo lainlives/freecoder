@@ -150,7 +150,7 @@ core::Result<plugin::ToolResult> Client::call_tool(std::string_view id, const nl
   if (!tool) {
     return core::fail(core::ErrorCode::NotFound, "unknown tool: " + std::string(id));
   }
-  plugin::ToolContext ctx{&config_, bus_, std::move(cancellation)};
+  plugin::ToolContext ctx{&config_, bus_, std::move(cancellation), nullptr, &tools_};
   return tool->invoke(input, ctx);
 }
 

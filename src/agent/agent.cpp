@@ -87,7 +87,7 @@ core::Result<plugin::ToolResult> Agent::invoke_tool(const ToolCall& call, const 
   if (deps_.scheduler != nullptr) {
     auto future = deps_.scheduler->submit(
         [this, tool, call, cancellation]() -> core::Result<plugin::ToolResult> {
-          plugin::ToolContext ctx{deps_.config, deps_.bus, cancellation};
+          plugin::ToolContext ctx{deps_.config, deps_.bus, cancellation, deps_.model, deps_.tools};
           return tool->invoke(call.arguments, ctx);
         });
     auto result = future.get_for(config.tool_timeout);
@@ -97,7 +97,7 @@ core::Result<plugin::ToolResult> Agent::invoke_tool(const ToolCall& call, const 
     return std::move(*result);  // Result<ToolResult>
   }
 
-  plugin::ToolContext ctx{deps_.config, deps_.bus, cancellation};
+  plugin::ToolContext ctx{deps_.config, deps_.bus, cancellation, deps_.model, deps_.tools};
   return tool->invoke(call.arguments, ctx);
 }
 

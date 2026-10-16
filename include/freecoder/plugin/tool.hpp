@@ -15,7 +15,13 @@ namespace freecoder::core {
 class Config;
 }  // namespace freecoder::core
 
+namespace freecoder::agent {
+class ModelProvider;
+}  // namespace freecoder::agent
+
 namespace freecoder::plugin {
+
+class ToolRegistry;
 
 /// Ambient services handed to a tool at invocation time.
 ///
@@ -25,6 +31,11 @@ struct ToolContext {
   const core::Config* config = nullptr;
   std::shared_ptr<core::EventBus> bus;
   core::CancellationToken cancellation{};
+
+  /// Model and tool registry, provided when a tool needs to run a nested agent
+  /// (e.g. `task`). Null when the tool is invoked outside an agent loop.
+  agent::ModelProvider* model = nullptr;
+  ToolRegistry* tools = nullptr;
 
   /// Cooperative cancellation check; long-running tools should poll this.
   [[nodiscard]] bool is_cancelled() const noexcept { return cancellation.is_cancelled(); }
