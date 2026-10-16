@@ -60,6 +60,8 @@ The engine registers a small set of core tools before plugins load:
 | `file.grep`  | Search file contents with a regular expression.            |
 | `shell.run`  | Run a command via `/bin/sh` (capability `shell`).          |
 | `web.fetch`  | GET a URL, returning text (HTML stripped; capability `net`). |
+| `todo.write` | Replace the session todo list (capability `state`).        |
+| `todo.read`  | Read the session todo list (capability `state`).           |
 | `core.echo`  | Echo the input (used in tests and smoke checks).           |
 
 `file.write` and `file.edit` compute a unified diff with
@@ -77,6 +79,11 @@ unreadable entries and cap results (`max_results`, default 200).
 strictly, so a stale hunk fails with `FailedPrecondition` rather than corrupting
 a file. `web.fetch` performs an HTTP(S) `GET`, returns the body (optionally
 HTML→text), and is gated by the `net` capability.
+
+`todo.write`/`todo.read` share a small session store (in-memory for the process
+that registered them); each entry is `{content, status, priority}`. Writing
+replaces the whole list and emits a `todo.updated` event on the ambient bus so a
+UI can react.
 
 ## Lifecycle
 
