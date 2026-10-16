@@ -41,6 +41,7 @@ struct TuiApp::Impl {
   std::string picker_title;
 
   std::mutex mutex;
+  std::atomic<bool> cancel_pending{false};  // Cancel on second Esc
   std::string pending_delta;
   std::vector<StyledLine> pending_result;
   bool have_result = false;
@@ -196,7 +197,8 @@ struct TuiApp::Impl {
     std::string cmd;
     stream >> cmd;
     if (cmd == "/help") {
-      transcript.push_back("commands: /help /tools /models /todos /config /clear /quit");
+      transcript.push_back(
+          "commands: /help /tools /models /todos /config /clear /quit  (Esc x2 to cancel)");
     } else if (cmd == "/tools") {
       append_lines(backend->list_tools());
     } else if (cmd == "/models") {
@@ -309,8 +311,18 @@ struct TuiApp::Impl {
       case KeyType::Enter:
         apply_edit();
         break;
+      /// Double-escape to cancel running generation/streaming (esc_count tracks consecutive
+      /// presses)
       case KeyType::Escape:
-        editing = false;
+        static int esc_count = 0;
+        if (esc_count > 1) {  // After 2nd/3rd press -> actually cancel
+          cancel_pending.store(true);
+          editor.clear();
+          editing = false;
+        } else {
+          esc_count++;  // Track consecutive escapes
+          editing = false;
+        }
         break;
       case KeyType::Char:
         edit_editor.insert(key.ch);

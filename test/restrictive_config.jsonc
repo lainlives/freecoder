@@ -1,0 +1,3 @@
+{
+  "plugins.allowed_capabilities": ["fs"]
+}

@@ -1,0 +1,10 @@
+{
+  "id": "test.dev.echo",
+  "name": "Echo Tool",
+  "version": "1.0.0",
+  "author": "test",
+  "description": "Echoes input messages.",
+  "library": "echo.so", 
+  "capabilities": ["net"],
+  "dependencies": []
+}

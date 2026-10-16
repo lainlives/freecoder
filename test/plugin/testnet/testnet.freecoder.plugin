@@ -1,0 +1,10 @@
+{
+  "id": "test.dev.network",
+  "name": "Network Tools",
+  "version": "1.0.0",
+  "author": "test",
+  "description": "Network capability for demo.",
+  "library": "testnet.so",
+  "capabilities": ["net"],
+  "dependencies": []
+}
