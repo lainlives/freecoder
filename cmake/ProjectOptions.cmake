@@ -43,7 +43,6 @@ if(FREECODER_ENABLE_HIP)
   
   # Detect HIP installation
   find_package(HIP REQUIRED)
-  find_package(HIPL REQUIRED)
   
   add_compile_definitions(FREECODER_HAVE_HIP=1)
   add_library(freecoder::hip ALIAS freecoder::plugin_llama)
