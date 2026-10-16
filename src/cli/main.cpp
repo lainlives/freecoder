@@ -20,6 +20,7 @@
 #include "freecoder/core/log.hpp"
 #include "freecoder/plugin/builtin_tools.hpp"
 #include "freecoder/plugin/tool.hpp"
+#include "freecoder/sdk/builtin_task.hpp"
 #include "freecoder/sdk/builtin_web.hpp"
 #include "freecoder/sdk/client.hpp"
 #include "freecoder/server/api.hpp"
@@ -94,7 +95,8 @@ void register_builtin_tools(freecoder::plugin::ToolRegistry& registry) {
   for (const auto& status : {freecoder::plugin::register_file_tools(registry),
                              freecoder::plugin::register_search_tools(registry),
                              freecoder::plugin::register_shell_tools(registry),
-                             freecoder::plugin::register_todo_tools(registry)}) {
+                             freecoder::plugin::register_todo_tools(registry),
+                             freecoder::sdk::register_task_tools(registry)}) {
     if (!status) {
       freecoder::core::Log::logger()->warn("built-in tools unavailable: {}",
                                            status.error().message());

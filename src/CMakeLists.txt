@@ -193,6 +193,7 @@ if(FREECODER_BUILD_SDK)
   add_library(freecoder_sdk STATIC
     sdk/client.cpp
     sdk/builtin_web.cpp
+    sdk/builtin_task.cpp
   )
   add_library(freecoder::sdk ALIAS freecoder_sdk)
 

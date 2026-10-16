@@ -26,6 +26,7 @@ add_executable(freecoder_tests
   tui/tui_test.cpp
   tui/backend_test.cpp
   sdk/builtin_web_test.cpp
+  sdk/builtin_task_test.cpp
 )
 
 target_link_libraries(freecoder_tests
