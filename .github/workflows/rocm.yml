@@ -1,0 +1,99 @@
+name: ROCm Build CI
+
+on: [push, pull_request]
+
+jobs:
+  build-rocmin-gfx900:
+    runs-on: ubuntu-24.04
+    
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+      
+      - name: Set up ROCm
+        uses: rocm/setup-rocm-action@v1
+        with:
+          hip-version: 6.1.29976
+      
+      - name: Install Ninja
+        uses: seanmiddleditch/gha-setup-ninja@v3
+      
+      - name: Build Project for ROCm (gfx900)
+        env:
+          ROCM_PATH: /opt/rocm
+        run: |
+          echo "ROCm Installation:"
+          hipconfig --full
+          hipcc --version
+          
+          mkdir build && cd build
+          cmake -G Ninja \
+            -DCMAKE_CXX_COMPILER=hipcc \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DFREECODER_ENABLE_HIP=ON \
+            -DGPU_TARGETS=gfx900 \
+            ..
+          ninja
+
+  build-rocmin-gfx1201:
+    runs-on: ubuntu-24.04
+    
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+      
+      - name: Set up ROCm
+        uses: rocm/setup-rocm-action@v1
+        with:
+          hip-version: 6.1.29976
+      
+      - name: Install Ninja
+        uses: seanmiddleditch/gha-setup-ninja@v3
+      
+      - name: Build Project for ROCm (gfx1201)
+        env:
+          ROCM_PATH: /opt/rocm
+        run: |
+          echo "ROCm Installation:"
+          hipconfig --full
+          hipcc --version
+          
+          mkdir build && cd build
+          cmake -G Ninja \
+            -DCMAKE_CXX_COMPILER=hipcc \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DFREECODER_ENABLE_HIP=ON \
+            -DGPU_TARGETS=gfx1201 \
+            ..
+          ninja
+
+  build-rocmin-default:
+    runs-on: ubuntu-24.04
+    
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+      
+      - name: Set up ROCm
+        uses: rocm/setup-rocm-action@v1
+        with:
+          hip-version: 6.1.29976
+      
+      - name: Install Ninja
+        uses: seanmiddleditch/gha-setup-ninja@v3
+      
+      - name: Build Project for ROCm (auto-detect)
+        env:
+          ROCM_PATH: /opt/rocm
+        run: |
+          echo "ROCm Installation:"
+          hipconfig --full
+          hipcc --version
+          
+          mkdir build && cd build
+          cmake -G Ninja \
+            -DCMAKE_CXX_COMPILER=hipcc \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DFREECODER_ENABLE_HIP=ON \
+            ..
+          ninja
