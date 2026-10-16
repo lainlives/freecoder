@@ -23,6 +23,7 @@ jobs:
           echo "ROCm Installation:"
           hipconfig --full
           hipcc --version
+          git submodule update --init --recursive
 
           mkdir build && cd build
           cmake -G Ninja \
@@ -54,6 +55,7 @@ jobs:
           echo "ROCm Installation:"
           hipconfig --full
           hipcc --version
+          git submodule update --init --recursive
 
           mkdir build && cd build
           cmake -G Ninja \
@@ -85,6 +87,7 @@ jobs:
           echo "ROCm Installation:"
           hipconfig --full
           hipcc --version
+          git submodule update --init --recursive
 
           mkdir build && cd build
           cmake -G Ninja \
