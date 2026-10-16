@@ -5,19 +5,17 @@ on: [push, pull_request]
 jobs:
   build-rocmin-gfx900:
     runs-on: ubuntu-24.04
-    
+    container: rocm/dev-ubuntu-24.04:10.1
+
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
-      
-      - name: Set up ROCm
-        uses: rocm/setup-rocm-action@v1
-        with:
-          hip-version: 6.1.29976
-      
+
       - name: Install Ninja
-        uses: seanmiddleditch/gha-setup-ninja@v3
-      
+        run: |
+          apt-get update
+          apt-get install -y ninja-build
+
       - name: Build Project for ROCm (gfx900)
         env:
           ROCM_PATH: /opt/rocm
@@ -25,7 +23,7 @@ jobs:
           echo "ROCm Installation:"
           hipconfig --full
           hipcc --version
-          
+
           mkdir build && cd build
           cmake -G Ninja \
             -DCMAKE_CXX_COMPILER=hipcc \
@@ -37,19 +35,17 @@ jobs:
 
   build-rocmin-gfx1201:
     runs-on: ubuntu-24.04
-    
+    container: rocm/dev-ubuntu-24.04:10.1
+
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
-      
-      - name: Set up ROCm
-        uses: rocm/setup-rocm-action@v1
-        with:
-          hip-version: 6.1.29976
-      
+
       - name: Install Ninja
-        uses: seanmiddleditch/gha-setup-ninja@v3
-      
+        run: |
+          apt-get update
+          apt-get install -y ninja-build
+
       - name: Build Project for ROCm (gfx1201)
         env:
           ROCM_PATH: /opt/rocm
@@ -57,7 +53,7 @@ jobs:
           echo "ROCm Installation:"
           hipconfig --full
           hipcc --version
-          
+
           mkdir build && cd build
           cmake -G Ninja \
             -DCMAKE_CXX_COMPILER=hipcc \
@@ -69,19 +65,17 @@ jobs:
 
   build-rocmin-default:
     runs-on: ubuntu-24.04
-    
+    container: rocm/dev-ubuntu-24.04:10.1
+
     steps:
       - name: Checkout Code
         uses: actions/checkout@v4
-      
-      - name: Set up ROCm
-        uses: rocm/setup-rocm-action@v1
-        with:
-          hip-version: 6.1.29976
-      
+
       - name: Install Ninja
-        uses: seanmiddleditch/gha-setup-ninja@v3
-      
+        run: |
+          apt-get update
+          apt-get install -y ninja-build
+
       - name: Build Project for ROCm (auto-detect)
         env:
           ROCM_PATH: /opt/rocm
@@ -89,7 +83,7 @@ jobs:
           echo "ROCm Installation:"
           hipconfig --full
           hipcc --version
-          
+
           mkdir build && cd build
           cmake -G Ninja \
             -DCMAKE_CXX_COMPILER=hipcc \
