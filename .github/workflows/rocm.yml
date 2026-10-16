@@ -8,6 +8,15 @@ jobs:
     container: rocm/dev-ubuntu-26.04
 
     steps:
+      - name: Free Disk Space (Ubuntu)
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /usr/local/lib/android
+          sudo rm -rf /opt/ghc
+          sudo rm -rf "/usr/local/share/boost"
+          sudo rm -rf "$AGENT_TOOLSDIRECTORY"
+          docker system prune -a -f
+
       - name: Checkout Code
         uses: actions/checkout@v4
 
@@ -38,6 +47,14 @@ jobs:
     container: rocm/dev-ubuntu-26.04
 
     steps:
+      - name: Free Disk Space (Ubuntu)
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /usr/local/lib/android
+          sudo rm -rf /opt/ghc
+          sudo rm -rf "/usr/local/share/boost"
+          sudo rm -rf "$AGENT_TOOLSDIRECTORY"
+          docker system prune -a -f
       - name: Checkout Code
         uses: actions/checkout@v4
 
@@ -68,6 +85,14 @@ jobs:
     container: rocm/dev-ubuntu-26.04
 
     steps:
+      - name: Free Disk Space (Ubuntu)
+        run: |
+          sudo rm -rf /usr/share/dotnet
+          sudo rm -rf /usr/local/lib/android
+          sudo rm -rf /opt/ghc
+          sudo rm -rf "/usr/local/share/boost"
+          sudo rm -rf "$AGENT_TOOLSDIRECTORY"
+          docker system prune -a -f
       - name: Checkout Code
         uses: actions/checkout@v4
 

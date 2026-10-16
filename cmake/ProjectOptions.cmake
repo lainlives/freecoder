@@ -60,3 +60,7 @@ if(FREECODER_ENABLE_VULKAN)
 else()
   message(STATUS "Vulkan support disabled")
 endif()
+
+# ---- llama.cpp / ML backend options ----------------------------------------
+option(FREECODER_ENABLE_LLAMA "Enable llama.cpp model loader (default: ON)" ON)
+option(FREECODER_USE_MINIGW_WINDOWS "Use MinGW for Windows builds (CPU only backend)" OFF)
