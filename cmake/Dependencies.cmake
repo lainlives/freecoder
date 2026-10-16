@@ -14,7 +14,7 @@ find_package(Threads REQUIRED)
 # ---- nlohmann_json (required) ----------------------------------------------
 FetchContent_Declare(
     nlohmann_json
-    GIT_REPOSITORY https://github.com
+    GIT_REPOSITORY https://github.com/nlohmann/json.git
     GIT_TAG        v3.11.3
     OVERRIDE_FIND_PACKAGE
 )
