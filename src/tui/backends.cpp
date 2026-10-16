@@ -63,6 +63,33 @@ void append_message(std::vector<StyledLine>& lines, const agent::Message& messag
 
 // --- Setting helpers ---------------------------------------------------------
 
+/// Render a todo list (`[{content, status, priority}]`) as display lines.
+[[nodiscard]] std::vector<std::string> format_todo_lines(const json& todos) {
+  std::vector<std::string> lines;
+  if (!todos.is_array() || todos.empty()) {
+    lines.emplace_back("(no todos)");
+    return lines;
+  }
+  for (const auto& item : todos) {
+    const std::string status = item.value("status", std::string{"pending"});
+    std::string marker = "[ ]";
+    if (status == "completed") {
+      marker = "[x]";
+    } else if (status == "in_progress") {
+      marker = "[~]";
+    } else if (status == "cancelled") {
+      marker = "[-]";
+    }
+    std::string line = marker + " " + item.value("content", std::string{});
+    const std::string priority = item.value("priority", std::string{});
+    if (!priority.empty()) {
+      line += "  (" + priority + ")";
+    }
+    lines.push_back(std::move(line));
+  }
+  return lines;
+}
+
 /// Render a config value (or the prototype default) as a string.
 [[nodiscard]] std::string read_setting(const core::Config& config, const Setting& prototype) {
   auto node = config.find(prototype.key);
@@ -323,6 +350,14 @@ class LocalBackend final : public Backend {
     return lines;
   }
 
+  [[nodiscard]] std::vector<std::string> list_todos() override {
+    auto result = client_.call_tool("todo.read", json::object());
+    if (!result) {
+      return {"(todo tools are not registered)"};
+    }
+    return format_todo_lines(result->output.value("todos", json::array()));
+  }
+
   [[nodiscard]] std::vector<Setting> settings() override {
     std::vector<Setting> catalog = local_catalog();
     for (auto& setting : catalog) {
@@ -426,6 +461,17 @@ class LocalBackend final : public Backend {
       }
     });
 
+    // Capture the latest todo list written during the run (published by the
+    // todo tools) so we can show it once the turn completes.
+    json latest_todos;
+    bool have_todos = false;
+    auto todo_subscription = bus->subscribe("todo.updated", [&](const core::Event& event) {
+      if (event.payload.contains("todos")) {
+        latest_todos = event.payload.at("todos");
+        have_todos = true;
+      }
+    });
+
     agent::AgentConfig config;
     config.model = model_;
     config.max_steps = 8;
@@ -441,6 +487,13 @@ class LocalBackend final : public Backend {
       append_message(lines, result->transcript[i]);
     }
     shown_ = result->transcript.size();
+
+    if (have_todos) {
+      lines.emplace_back("todos:", LineStyle::Dim);
+      for (auto& todo_line : format_todo_lines(latest_todos)) {
+        lines.emplace_back(std::move(todo_line));
+      }
+    }
     return lines;
   }
 
@@ -521,6 +574,10 @@ class RemoteBackend final : public Backend {
                       model.value("provider", std::string{}) + "]");
     }
     return lines;
+  }
+
+  [[nodiscard]] std::vector<std::string> list_todos() override {
+    return {"(todos are managed by the server)"};
   }
 
   [[nodiscard]] std::vector<Setting> settings() override {

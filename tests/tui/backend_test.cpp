@@ -13,6 +13,8 @@
 #endif
 
 #include "../agent/mock_transport.hpp"
+#include "freecoder/plugin/builtin_tools.hpp"
+#include "freecoder/plugin/registry.hpp"
 #include "freecoder/sdk/client.hpp"
 #include "freecoder/tui/backends.hpp"
 
@@ -170,6 +172,31 @@ TEST(TuiBackend, RejectsUnknownKeyAndBadValues) {
   EXPECT_FALSE(backend->set_setting("does.not.exist", "x").empty());
   EXPECT_FALSE(backend->set_setting("model.temperature", "hot").empty());
   EXPECT_FALSE(backend->set_setting("model.max_tokens", "many").empty());
+}
+
+TEST(TuiBackend, ListsTodosFromTodoStore) {
+  auto created = sdk::Client::create(sdk::ClientOptions{.load_plugins = false});
+  ASSERT_TRUE(created.has_value()) << created.error().message();
+  auto client = std::move(*created);
+  ASSERT_TRUE(plugin::register_todo_tools(client->tools()).has_value());
+
+  agent::test::MockHttpClient http;
+  auto backend = make_local_backend(*client, &http, 0);
+
+  // Empty to start.
+  const auto empty = backend->list_todos();
+  ASSERT_EQ(empty.size(), 1U);
+  EXPECT_NE(empty.front().find("no todos"), std::string::npos);
+
+  const nlohmann::json written = {
+      {"todos", {{{"content", "ship todos"}, {"status", "in_progress"}, {"priority", "high"}}}}};
+  ASSERT_TRUE(client->call_tool("todo.write", written).has_value());
+
+  const auto lines = backend->list_todos();
+  ASSERT_EQ(lines.size(), 1U);
+  EXPECT_NE(lines.front().find("[~]"), std::string::npos);
+  EXPECT_NE(lines.front().find("ship todos"), std::string::npos);
+  EXPECT_NE(lines.front().find("high"), std::string::npos);
 }
 
 }  // namespace

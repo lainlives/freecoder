@@ -22,6 +22,7 @@ class Backend {
   [[nodiscard]] virtual std::string describe() const = 0;
   [[nodiscard]] virtual std::vector<std::string> list_tools() = 0;
   [[nodiscard]] virtual std::vector<std::string> list_models() = 0;
+  [[nodiscard]] virtual std::vector<std::string> list_todos() = 0;
 
   /// Settings exposed by the options menu (`/config`).
   [[nodiscard]] virtual std::vector<Setting> settings() = 0;

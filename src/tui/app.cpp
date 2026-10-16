@@ -196,15 +196,13 @@ struct TuiApp::Impl {
     std::string cmd;
     stream >> cmd;
     if (cmd == "/help") {
-      transcript.push_back("commands: /help /tools /models /config /clear /quit");
+      transcript.push_back("commands: /help /tools /models /todos /config /clear /quit");
     } else if (cmd == "/tools") {
-      for (auto& entry : backend->list_tools()) {
-        transcript.push_back(entry);
-      }
+      append_lines(backend->list_tools());
     } else if (cmd == "/models") {
-      for (auto& entry : backend->list_models()) {
-        transcript.push_back(entry);
-      }
+      append_lines(backend->list_models());
+    } else if (cmd == "/todos") {
+      append_lines(backend->list_todos());
     } else if (cmd == "/config" || cmd == "/settings") {
       open_options();
     } else if (cmd == "/clear") {
@@ -213,6 +211,12 @@ struct TuiApp::Impl {
       running.store(false);
     } else {
       transcript.push_back("unknown command: " + cmd + "  (try /help)");
+    }
+  }
+
+  void append_lines(std::vector<std::string> lines) {
+    for (auto& line : lines) {
+      transcript.push_back(std::move(line));
     }
   }
 
