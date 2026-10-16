@@ -62,6 +62,7 @@ The engine registers a small set of core tools before plugins load:
 | `web.fetch`  | GET a URL, returning text (HTML stripped; capability `net`). |
 | `todo.write` | Replace the session todo list (capability `state`).        |
 | `todo.read`  | Read the session todo list (capability `state`).           |
+| `task`       | Run a nested agent loop (subagent) and return its result.  |
 | `core.echo`  | Echo the input (used in tests and smoke checks).           |
 
 `file.write` and `file.edit` compute a unified diff with
@@ -84,6 +85,13 @@ HTML→text), and is gated by the `net` capability.
 that registered them); each entry is `{content, status, priority}`. Writing
 replaces the whole list and emits a `todo.updated` event on the ambient bus so a
 UI can react.
+
+`task` runs a nested agent loop for a self-contained subtask and returns the
+subagent's final text (`{result, steps, state}`). It reuses the model and tools
+from its `ToolContext`, so it only works inside an agent run; the subagent gets
+every tool **except `task`** to avoid unbounded recursion. The `ToolContext`
+carries `model` and `tools` for exactly this purpose — the engine populates them
+during tool invocation.
 
 ## Lifecycle
 
