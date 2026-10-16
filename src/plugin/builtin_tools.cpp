@@ -6,6 +6,8 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <memory>
+#include <mutex>
 #include <nlohmann/json.hpp>
 #include <regex>
 #include <sstream>
@@ -709,6 +711,80 @@ core::Result<ToolResult> patch_tool(const json& input, ToolContext&) {
   return ToolResult{.output = std::move(out)};
 }
 
+// --- Todo list ---------------------------------------------------------------
+
+struct TodoItem {
+  std::string content;
+  std::string status = "pending";
+  std::string priority = "medium";
+};
+
+/// Session-scoped todo list shared by the `todo.write`/`todo.read` tools.
+struct TodoStore {
+  std::mutex mutex;
+  std::vector<TodoItem> items;
+};
+
+[[nodiscard]] json todos_json(const std::vector<TodoItem>& items) {
+  json array = json::array();
+  for (const auto& item : items) {
+    array.push_back(
+        {{"content", item.content}, {"status", item.status}, {"priority", item.priority}});
+  }
+  return array;
+}
+
+[[nodiscard]] core::Result<std::vector<TodoItem>> parse_todos(const json& input) {
+  if (!input.contains("todos") || !input.at("todos").is_array()) {
+    return core::fail(core::ErrorCode::InvalidArgument, "'todos' must be an array");
+  }
+  std::vector<TodoItem> items;
+  for (const auto& entry : input.at("todos")) {
+    if (!entry.is_object() || !entry.contains("content") || !entry.at("content").is_string()) {
+      return core::fail(core::ErrorCode::InvalidArgument, "each todo requires a string 'content'");
+    }
+    TodoItem item;
+    item.content = entry.at("content").get<std::string>();
+    if (entry.contains("status") && entry.at("status").is_string()) {
+      item.status = entry.at("status").get<std::string>();
+    }
+    if (entry.contains("priority") && entry.at("priority").is_string()) {
+      item.priority = entry.at("priority").get<std::string>();
+    }
+    items.push_back(std::move(item));
+  }
+  return items;
+}
+
+core::Result<ToolResult> todo_write(const json& input, ToolContext& ctx,
+                                    const std::shared_ptr<TodoStore>& store) {
+  auto items = parse_todos(input);
+  if (!items) {
+    return std::unexpected(items.error());
+  }
+  std::vector<TodoItem> snapshot;
+  {
+    std::lock_guard lock(store->mutex);
+    store->items = std::move(*items);
+    snapshot = store->items;
+  }
+  json todos = todos_json(snapshot);
+  ctx.emit("todo.updated", json{{"todos", todos}, {"count", snapshot.size()}});
+  json out = {{"todos", std::move(todos)}, {"count", snapshot.size()}};
+  return ToolResult{.output = std::move(out)};
+}
+
+core::Result<ToolResult> todo_read(const json&, ToolContext&,
+                                   const std::shared_ptr<TodoStore>& store) {
+  std::vector<TodoItem> snapshot;
+  {
+    std::lock_guard lock(store->mutex);
+    snapshot = store->items;
+  }
+  json out = {{"todos", todos_json(snapshot)}, {"count", snapshot.size()}};
+  return ToolResult{.output = std::move(out)};
+}
+
 }  // namespace
 
 core::Status register_file_tools(ToolRegistry& registry) {
@@ -771,6 +847,27 @@ core::Status register_search_tools(ToolRegistry& registry) {
                                          {"max_results", {{"type", "integer"}}}},
                                         json::array({"pattern"})),
                              grep_tool)));
+  return {};
+}
+
+core::Status register_todo_tools(ToolRegistry& registry) {
+  auto store = std::make_shared<TodoStore>();
+  json todo_item = {{"type", "object"},
+                    {"properties",
+                     {{"content", {{"type", "string"}}},
+                      {"status", {{"type", "string"}}},
+                      {"priority", {{"type", "string"}}}}},
+                    {"required", json::array({"content"})}};
+  FREECODER_TRY(registry.add(make_tool(
+      descriptor("todo.write", "Write todos",
+                 "Replace the session todo list with the provided items.",
+                 {{"todos", {{"type", "array"}, {"items", todo_item}}}}, json::array({"todos"}),
+                 {"state"}),
+      [store](const json& input, ToolContext& ctx) { return todo_write(input, ctx, store); })));
+  FREECODER_TRY(registry.add(make_tool(
+      descriptor("todo.read", "Read todos", "Return the current session todo list.", json::object(),
+                 json::array(), {"state"}),
+      [store](const json& input, ToolContext& ctx) { return todo_read(input, ctx, store); })));
   return {};
 }
 

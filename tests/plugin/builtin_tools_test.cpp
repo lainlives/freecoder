@@ -12,6 +12,7 @@
 #include <unistd.h>
 #endif
 
+#include "freecoder/core/event_bus.hpp"
 #include "freecoder/plugin/registry.hpp"
 #include "freecoder/plugin/tool.hpp"
 
@@ -26,6 +27,7 @@ class BuiltinToolsTest : public ::testing::Test {
     (void)register_file_tools(registry_);
     (void)register_search_tools(registry_);
     (void)register_shell_tools(registry_);
+    (void)register_todo_tools(registry_);
     dir_ = fs::temp_directory_path() /
            ("freecoder-tools-" + std::to_string(::getpid()) + "-" + std::to_string(counter_++));
     fs::create_directories(dir_);
@@ -190,6 +192,49 @@ TEST_F(BuiltinToolsTest, PatchReportsContextMismatch) {
   auto result = invoke("file.patch", {{"patch", patch}, {"path", dir_.string()}});
   ASSERT_FALSE(result.has_value());
   EXPECT_EQ(result.error().code(), core::ErrorCode::FailedPrecondition);
+}
+
+TEST_F(BuiltinToolsTest, TodoWriteThenReadRoundTrip) {
+  auto written = invoke(
+      "todo.write",
+      {{"todos", {{{"content", "first"}, {"status", "in_progress"}}, {{"content", "second"}}}}});
+  ASSERT_TRUE(written.has_value()) << written.error().message();
+  EXPECT_EQ(written->output.at("count"), 2);
+  EXPECT_EQ(written->output.at("todos").at(0).at("status"), "in_progress");
+  EXPECT_EQ(written->output.at("todos").at(1).at("priority"), "medium");
+
+  auto read = invoke("todo.read", nlohmann::json::object());
+  ASSERT_TRUE(read.has_value());
+  EXPECT_EQ(read->output.at("count"), 2);
+  EXPECT_EQ(read->output.at("todos").at(0).at("content"), "first");
+}
+
+TEST_F(BuiltinToolsTest, TodoWriteRejectsBadInput) {
+  auto not_array = invoke("todo.write", {{"todos", "nope"}});
+  ASSERT_FALSE(not_array.has_value());
+  EXPECT_EQ(not_array.error().code(), core::ErrorCode::InvalidArgument);
+
+  auto missing_content = invoke("todo.write", {{"todos", {{{"status", "pending"}}}}});
+  ASSERT_FALSE(missing_content.has_value());
+  EXPECT_EQ(missing_content.error().code(), core::ErrorCode::InvalidArgument);
+}
+
+TEST_F(BuiltinToolsTest, TodoWriteEmitsUpdatedEvent) {
+  auto bus = core::EventBus::create();
+  int events = 0;
+  auto subscription = bus->subscribe("todo.updated", [&](const core::Event& event) {
+    ++events;
+    EXPECT_EQ(event.payload.at("count"), 1);
+  });
+
+  auto tool = registry_.find("todo.write");
+  ASSERT_NE(tool, nullptr);
+  ToolContext context;
+  context.bus = bus;
+  const nlohmann::json input = {{"todos", {{{"content", "x"}}}}};
+  auto result = tool->invoke(input, context);
+  ASSERT_TRUE(result.has_value()) << result.error().message();
+  EXPECT_EQ(events, 1);
 }
 
 }  // namespace

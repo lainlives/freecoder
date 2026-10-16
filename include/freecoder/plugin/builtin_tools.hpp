@@ -27,4 +27,12 @@ class ToolRegistry;
 ///   * `file.grep` — search file contents with a regular expression
 [[nodiscard]] core::Status register_search_tools(ToolRegistry& registry);
 
+/// Register the todo tools into `registry`:
+///   * `todo.write` — replace the session todo list
+///   * `todo.read`  — read the session todo list
+///
+/// The two share a session-scoped store; `todo.write` also emits a
+/// `todo.updated` event on the ambient bus.
+[[nodiscard]] core::Status register_todo_tools(ToolRegistry& registry);
+
 }  // namespace freecoder::plugin
