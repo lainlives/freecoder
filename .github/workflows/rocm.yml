@@ -1,0 +1,52 @@
+name: ROCm CI
+
+on: [push, pull_request]
+
+jobs:
+  build-rocmin:
+    strategy:
+      matrix:
+        target: ["gfx900", "gfx906", "gfx1030", "gfx1100"]
+    runs-on: ubuntu-latest
+    container: ghcr.io/rocm/dev-ubuntu-24.04:6.1.2008
+    
+    env:
+      CMAKE_CXX_COMPILER: /opt/rocm/llvm/bin/hipcc
+      HIPCC_TARGETS: ${{ matrix.target }}
+    
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+      
+      - name: Source ROCm Environment
+        run: |
+          if [ -f /opt/rocm/bin/roc_env.sh ]; then
+            source /opt/rocm/bin/roc_env.sh
+          fi
+      
+      - name: Verify HIP
+        run: |
+          echo "=== HIP Installation ==="
+          hipcc --version 2>&1 | head -5
+          echo "=== ROCm Installation ==="
+          rocm-smi 2>/dev/null || echo "rocm-smi not available"
+      
+      - name: List Targets
+        run: |
+          echo "Building for: ${HIPCC_TARGETS}"
+      
+      - name: Install Ninja
+        run: sudo apt-get update && sudo apt-get install -y ninja-build
+      
+      - name: Build
+        run: |
+          mkdir build && cd build
+          cmake -G Ninja \
+            -DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER} \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DFREECODER_ENABLE_LLAMA_CPP=ON \
+            -DFREECODER_ENABLE_VULKAN=ON \
+            .. || (echo "CMake failed, trying default..." && cmake -G Ninja .. && exit 1)
+          echo "=== CMake Output ==="
+          cat CMakeCache.txt | grep -E "llama|HIP|Vulkan" || echo "Checking features..."
+          ninja
