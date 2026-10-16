@@ -8,12 +8,22 @@ class ToolRegistry;
 
 /// Register the built-in file tools into `registry`:
 ///
-///   * `read`  — read a text file
-///   * `write` — write a text file, returning a unified diff of the change
-///   * `edit`  — replace text in a file, returning a unified diff of the change
-///   * `list`  — list a directory
+///   * `file.read`  — read a text file
+///   * `file.write` — write a text file, returning a unified diff of the change
+///   * `file.edit`  — replace text in a file, returning a unified diff
+///   * `file.list`  — list a directory
 ///
-/// `write`/`edit` results carry a `diff` field so a UI can render the change.
+/// `file.write`/`file.edit` results carry a `diff` field so a UI can render the
+/// change.
 [[nodiscard]] core::Status register_file_tools(ToolRegistry& registry);
+
+/// Register shell tools into `registry`:
+///   * `shell.run` — run a command via `/bin/sh` (capability `shell`)
+[[nodiscard]] core::Status register_shell_tools(ToolRegistry& registry);
+
+/// Register search tools into `registry`:
+///   * `file.glob` — find files by glob pattern (`**`, `*`, `?`)
+///   * `file.grep` — search file contents with a regular expression
+[[nodiscard]] core::Status register_search_tools(ToolRegistry& registry);
 
 }  // namespace freecoder::plugin

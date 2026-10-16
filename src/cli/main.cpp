@@ -90,10 +90,13 @@ void register_builtin_tools(freecoder::plugin::ToolRegistry& registry) {
                                    }));
 
   // Core file tools (read/write/edit/list); edits report a unified diff.
-  const auto file_tools = freecoder::plugin::register_file_tools(registry);
-  if (!file_tools) {
-    freecoder::core::Log::logger()->warn("file tools unavailable: {}",
-                                         file_tools.error().message());
+  for (const auto& status : {freecoder::plugin::register_file_tools(registry),
+                             freecoder::plugin::register_search_tools(registry),
+                             freecoder::plugin::register_shell_tools(registry)}) {
+    if (!status) {
+      freecoder::core::Log::logger()->warn("built-in tools unavailable: {}",
+                                           status.error().message());
+    }
   }
 }
 

@@ -24,6 +24,8 @@ class BuiltinToolsTest : public ::testing::Test {
  protected:
   void SetUp() override {
     (void)register_file_tools(registry_);
+    (void)register_search_tools(registry_);
+    (void)register_shell_tools(registry_);
     dir_ = fs::temp_directory_path() /
            ("freecoder-tools-" + std::to_string(::getpid()) + "-" + std::to_string(counter_++));
     fs::create_directories(dir_);
@@ -110,6 +112,63 @@ TEST_F(BuiltinToolsTest, ReadMissingFileIsNotFound) {
   auto result = invoke("file.read", {{"path", (dir_ / "absent").string()}});
   ASSERT_FALSE(result.has_value());
   EXPECT_EQ(result.error().code(), core::ErrorCode::NotFound);
+}
+
+TEST_F(BuiltinToolsTest, GlobMatchesRecursively) {
+  write_file("a.txt", "x");
+  fs::create_directories(dir_ / "sub");
+  std::ofstream(dir_ / "sub" / "b.txt") << "y";
+  std::ofstream(dir_ / "sub" / "c.md") << "z";
+
+  auto all = invoke("file.glob", {{"pattern", "*.txt"}, {"path", dir_.string()}});
+  ASSERT_TRUE(all.has_value()) << all.error().message();
+  EXPECT_EQ(all->output.at("count"), 2);
+
+  auto nested = invoke("file.glob", {{"pattern", "sub/*.txt"}, {"path", dir_.string()}});
+  ASSERT_TRUE(nested.has_value());
+  EXPECT_EQ(nested->output.at("count"), 1);
+  EXPECT_EQ(nested->output.at("matches").at(0), "sub/b.txt");
+}
+
+TEST_F(BuiltinToolsTest, GrepFindsMatchesAndFiltersByGlob) {
+  write_file("a.txt", "hello world\nfoo\n");
+  fs::create_directories(dir_ / "sub");
+  std::ofstream(dir_ / "sub" / "b.txt") << "hello there\n";
+
+  auto all = invoke("file.grep", {{"pattern", "hello"}, {"path", dir_.string()}});
+  ASSERT_TRUE(all.has_value()) << all.error().message();
+  EXPECT_EQ(all->output.at("count"), 2);
+
+  auto filtered =
+      invoke("file.grep", {{"pattern", "hello"}, {"path", dir_.string()}, {"glob", "b.txt"}});
+  ASSERT_TRUE(filtered.has_value());
+  EXPECT_EQ(filtered->output.at("count"), 1);
+  EXPECT_EQ(filtered->output.at("matches").at(0).at("path"), "sub/b.txt");
+  EXPECT_EQ(filtered->output.at("matches").at(0).at("text"), "hello there");
+}
+
+TEST_F(BuiltinToolsTest, GrepRejectsInvalidPattern) {
+  auto result = invoke("file.grep", {{"pattern", "("}, {"path", dir_.string()}});
+  ASSERT_FALSE(result.has_value());
+  EXPECT_EQ(result.error().code(), core::ErrorCode::InvalidArgument);
+}
+
+TEST_F(BuiltinToolsTest, ShellRunCapturesOutputAndExitCode) {
+  auto result = invoke("shell.run", {{"command", "echo hi"}});
+  ASSERT_TRUE(result.has_value()) << result.error().message();
+  EXPECT_EQ(result->output.at("exit_code"), 0);
+  EXPECT_EQ(result->output.at("output"), "hi\n");
+  EXPECT_FALSE(result->output.at("timed_out").get<bool>());
+
+  auto failing = invoke("shell.run", {{"command", "exit 3"}});
+  ASSERT_TRUE(failing.has_value());
+  EXPECT_EQ(failing->output.at("exit_code"), 3);
+}
+
+TEST_F(BuiltinToolsTest, ShellRunTimesOut) {
+  auto result = invoke("shell.run", {{"command", "sleep 5"}, {"timeout_ms", 200}});
+  ASSERT_TRUE(result.has_value()) << result.error().message();
+  EXPECT_TRUE(result->output.at("timed_out").get<bool>());
 }
 
 }  // namespace
