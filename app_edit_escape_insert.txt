@@ -1,0 +1,14 @@
+      case KeyType::Escape:                      /// Escape twice cancels streaming/edits
+        static int esc_count = 0;
+        if (cancel_pending.load()) {
+          cancel_pending.store(false);
+          editor.clear();
+          return;                              /// Stop processing this key event
+        } else {
+          esc_count++;
+          if (esc_count >= 2) {                /// Second Esc: actually cancel
+            cancel_pending.store(true);
+            editing = false;
+            break;                             /// Exit switch
+          }
+        }
