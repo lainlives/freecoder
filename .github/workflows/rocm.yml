@@ -30,6 +30,7 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release \
             -DFREECODER_ENABLE_HIP=ON \
             -DGPU_TARGETS=gfx900 \
+            -DCMAKE_PREFIX_PATH=/opt/rocm \
             ..
           ninja
 
@@ -60,6 +61,7 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release \
             -DFREECODER_ENABLE_HIP=ON \
             -DGPU_TARGETS=gfx1201 \
+            -DCMAKE_PREFIX_PATH=/opt/rocm \
             ..
           ninja
 
@@ -89,5 +91,6 @@ jobs:
             -DCMAKE_CXX_COMPILER=hipcc \
             -DCMAKE_BUILD_TYPE=Release \
             -DFREECODER_ENABLE_HIP=ON \
+            -DCMAKE_PREFIX_PATH=/opt/rocm \
             ..
           ninja
