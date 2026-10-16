@@ -14,7 +14,7 @@ jobs:
       - name: Install Ninja
         run: |
           apt-get update
-          apt-get install -y ninja-build build-essential autoconf automake libtool cmake nlohmann-json3-dev
+          apt-get install -y ninja-build build-essential autoconf automake libtool cmake nlohmann-json3-dev libfmt-dev
 
       - name: Build Project for ROCm (gfx900)
         env:
@@ -45,7 +45,7 @@ jobs:
       - name: Install Ninja
         run: |
           apt-get update
-          apt-get install -y ninja-build build-essential autoconf automake libtool cmake nlohmann-json3-dev
+          apt-get install -y ninja-build build-essential autoconf automake libtool cmake nlohmann-json3-dev libfmt-dev
 
       - name: Build Project for ROCm (gfx1201)
         env:
@@ -76,7 +76,7 @@ jobs:
       - name: Install Ninja
         run: |
           apt-get update
-          apt-get install -y ninja-build build-essential autoconf automake libtool cmake nlohmann-json3-dev
+          apt-get install -y ninja-build build-essential autoconf automake libtool cmake nlohmann-json3-dev libfmt-dev
 
       - name: Build Project for ROCm (auto-detect)
         env:
