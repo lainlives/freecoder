@@ -11,6 +11,7 @@ class ToolRegistry;
 ///   * `file.read`  — read a text file
 ///   * `file.write` — write a text file, returning a unified diff of the change
 ///   * `file.edit`  — replace text in a file, returning a unified diff
+///   * `file.patch` — apply a unified diff to the file(s) it names
 ///   * `file.list`  — list a directory
 ///
 /// `file.write`/`file.edit` results carry a `diff` field so a UI can render the

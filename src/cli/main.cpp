@@ -20,6 +20,7 @@
 #include "freecoder/core/log.hpp"
 #include "freecoder/plugin/builtin_tools.hpp"
 #include "freecoder/plugin/tool.hpp"
+#include "freecoder/sdk/builtin_web.hpp"
 #include "freecoder/sdk/client.hpp"
 #include "freecoder/server/api.hpp"
 #include "freecoder/server/client.hpp"
@@ -98,6 +99,14 @@ void register_builtin_tools(freecoder::plugin::ToolRegistry& registry) {
                                            status.error().message());
     }
   }
+
+#if defined(FREECODER_HAVE_CURL)
+  // Process-lifetime HTTP client backing the web tools.
+  static freecoder::agent::CurlHttpClient tool_http;
+  if (const auto status = freecoder::sdk::register_web_tools(registry, tool_http); !status) {
+    freecoder::core::Log::logger()->warn("web tools unavailable: {}", status.error().message());
+  }
+#endif
 }
 
 int command_tools(freecoder::sdk::Client& client) {

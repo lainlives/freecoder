@@ -171,5 +171,26 @@ TEST_F(BuiltinToolsTest, ShellRunTimesOut) {
   EXPECT_TRUE(result->output.at("timed_out").get<bool>());
 }
 
+TEST_F(BuiltinToolsTest, PatchAppliesUnifiedDiff) {
+  write_file("p.txt", "alpha\nbeta\ngamma\n");
+  const std::string patch =
+      "--- a/p.txt\n+++ b/p.txt\n@@ -1,3 +1,3 @@\n alpha\n-beta\n+BETA\n gamma\n";
+  auto result = invoke("file.patch", {{"patch", patch}, {"path", dir_.string()}});
+  ASSERT_TRUE(result.has_value()) << result.error().message();
+  EXPECT_EQ(result->output.at("count"), 1);
+  EXPECT_EQ(result->output.at("files").at(0).at("path"), "p.txt");
+  EXPECT_EQ(result->output.at("files").at(0).at("added"), 1);
+  EXPECT_EQ(read_file("p.txt"), "alpha\nBETA\ngamma\n");
+}
+
+TEST_F(BuiltinToolsTest, PatchReportsContextMismatch) {
+  write_file("p.txt", "alpha\nZZZ\ngamma\n");
+  const std::string patch =
+      "--- a/p.txt\n+++ b/p.txt\n@@ -1,3 +1,3 @@\n alpha\n-beta\n+BETA\n gamma\n";
+  auto result = invoke("file.patch", {{"patch", patch}, {"path", dir_.string()}});
+  ASSERT_FALSE(result.has_value());
+  EXPECT_EQ(result.error().code(), core::ErrorCode::FailedPrecondition);
+}
+
 }  // namespace
 }  // namespace freecoder::plugin

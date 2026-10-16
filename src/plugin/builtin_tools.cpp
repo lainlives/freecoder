@@ -1,6 +1,7 @@
 #include "freecoder/plugin/builtin_tools.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <chrono>
 #include <cstdint>
 #include <filesystem>
@@ -499,6 +500,215 @@ core::Result<ToolResult> grep_tool(const json& input, ToolContext&) {
   return ToolResult{.output = std::move(out), .truncated = truncated};
 }
 
+// --- Patch application -------------------------------------------------------
+
+struct PatchHunk {
+  std::size_t old_start = 0;
+  std::vector<core::DiffLine> lines;
+};
+
+struct FilePatch {
+  std::string path;
+  std::vector<PatchHunk> hunks;
+};
+
+/// Strip a unified-diff path (`b/src/x.cpp`, `a/x`, or `/dev/null`).
+[[nodiscard]] std::string patch_path(std::string_view raw) {
+  std::string text(raw);
+  if (const auto tab = text.find('\t'); tab != std::string::npos) {
+    text.resize(tab);
+  }
+  while (!text.empty() && (text.back() == ' ' || text.back() == '\r')) {
+    text.pop_back();
+  }
+  if (text == "/dev/null") {
+    return {};
+  }
+  if (text.starts_with("a/") || text.starts_with("b/")) {
+    text = text.substr(2);
+  }
+  if (text.starts_with('/')) {
+    text = text.substr(1);
+  }
+  return text;
+}
+
+[[nodiscard]] core::Result<std::vector<FilePatch>> parse_patch(std::string_view text) {
+  std::vector<FilePatch> files;
+  std::size_t start = 0;
+  while (start <= text.size()) {
+    const auto pos = text.find('\n', start);
+    const auto end = pos == std::string_view::npos ? text.size() : pos;
+    const std::string_view line = text.substr(start, end - start);
+    if (line.starts_with("+++ ")) {
+      files.push_back(FilePatch{.path = patch_path(line.substr(4)), .hunks = {}});
+    } else if (line.starts_with("@@")) {
+      if (files.empty()) {
+        return core::fail(core::ErrorCode::InvalidArgument, "hunk before any file header");
+      }
+      const auto minus = line.find("-");
+      const auto plus = line.find("+");
+      if (minus == std::string_view::npos || plus == std::string_view::npos) {
+        return core::fail(core::ErrorCode::InvalidArgument, "malformed hunk header");
+      }
+      std::size_t number_end = minus + 1;
+      while (number_end < line.size() &&
+             std::isdigit(static_cast<unsigned char>(line[number_end]))) {
+        ++number_end;
+      }
+      const auto digits = line.substr(minus + 1, number_end - minus - 1);
+      PatchHunk hunk;
+      hunk.old_start =
+          digits.empty() ? 0 : static_cast<std::size_t>(std::stoul(std::string(digits)));
+      files.back().hunks.push_back(std::move(hunk));
+    } else if (!files.empty() && !files.back().hunks.empty() && !line.empty()) {
+      const char marker = line.front();
+      if (marker == ' ' || marker == '+' || marker == '-') {
+        auto& hunk = files.back().hunks.back();
+        const core::DiffKind kind = marker == '+'   ? core::DiffKind::Added
+                                    : marker == '-' ? core::DiffKind::Removed
+                                                    : core::DiffKind::Context;
+        hunk.lines.push_back({kind, std::string(line.substr(1))});
+      }
+    }
+    if (pos == std::string_view::npos) {
+      break;
+    }
+    start = pos + 1;
+  }
+  if (files.empty()) {
+    return core::fail(core::ErrorCode::InvalidArgument, "no file headers found in patch");
+  }
+  return files;
+}
+
+struct SplitContent {
+  std::vector<std::string> lines;
+  bool trailing_newline = false;
+};
+
+[[nodiscard]] SplitContent split_content(std::string_view text) {
+  SplitContent out;
+  if (text.empty()) {
+    return out;
+  }
+  out.trailing_newline = text.back() == '\n';
+  std::size_t start = 0;
+  while (start < text.size()) {
+    const auto pos = text.find('\n', start);
+    if (pos == std::string_view::npos) {
+      out.lines.emplace_back(text.substr(start));
+      break;
+    }
+    out.lines.emplace_back(text.substr(start, pos - start));
+    start = pos + 1;
+  }
+  return out;
+}
+
+[[nodiscard]] std::string join_content(const std::vector<std::string>& lines,
+                                       bool trailing_newline) {
+  std::string out;
+  for (std::size_t i = 0; i < lines.size(); ++i) {
+    out += lines[i];
+    if (i + 1 < lines.size() || trailing_newline) {
+      out += '\n';
+    }
+  }
+  return out;
+}
+
+/// Apply all hunks to `lines`, returning the resulting line list.
+[[nodiscard]] core::Result<std::vector<std::string>> apply_hunks(
+    const std::vector<std::string>& lines, const std::vector<PatchHunk>& hunks) {
+  std::vector<std::string> out;
+  std::size_t cursor = 0;
+  for (const auto& hunk : hunks) {
+    std::size_t pos = hunk.old_start > 0 ? hunk.old_start - 1 : 0;
+    if (pos < cursor) {
+      pos = cursor;
+    }
+    if (pos > lines.size()) {
+      return core::fail(core::ErrorCode::FailedPrecondition, "hunk offset past end of file");
+    }
+    while (cursor < pos) {
+      out.push_back(lines[cursor++]);
+    }
+    for (const auto& line : hunk.lines) {
+      switch (line.kind) {
+        case core::DiffKind::Context:
+          if (cursor >= lines.size() || lines[cursor] != line.text) {
+            return core::fail(core::ErrorCode::FailedPrecondition, "patch context does not match");
+          }
+          out.push_back(lines[cursor++]);
+          break;
+        case core::DiffKind::Removed:
+          if (cursor >= lines.size() || lines[cursor] != line.text) {
+            return core::fail(core::ErrorCode::FailedPrecondition, "patch removal does not match");
+          }
+          ++cursor;
+          break;
+        case core::DiffKind::Added:
+          out.push_back(line.text);
+          break;
+      }
+    }
+  }
+  while (cursor < lines.size()) {
+    out.push_back(lines[cursor++]);
+  }
+  return out;
+}
+
+core::Result<ToolResult> patch_tool(const json& input, ToolContext&) {
+  auto patch = require_string(input, "patch");
+  if (!patch) {
+    return std::unexpected(patch.error());
+  }
+  std::string base = ".";
+  if (input.contains("path") && input.at("path").is_string()) {
+    base = input.at("path").get<std::string>();
+  }
+
+  auto files = parse_patch(*patch);
+  if (!files) {
+    return std::unexpected(files.error());
+  }
+
+  json applied = json::array();
+  for (const auto& file : *files) {
+    if (file.path.empty()) {
+      return core::fail(core::ErrorCode::InvalidArgument, "patch targets /dev/null");
+    }
+    const fs::path target = fs::path(base) / file.path;
+    auto before = read_file(target.string());
+    if (!before) {
+      return std::unexpected(before.error());
+    }
+    const SplitContent split = split_content(*before);
+    auto after_lines = apply_hunks(split.lines, file.hunks);
+    if (!after_lines) {
+      return core::fail(after_lines.error().code(),
+                        file.path + ": " + after_lines.error().message());
+    }
+    const std::string after = join_content(*after_lines, split.trailing_newline);
+    if (auto status = write_file(target.string(), after); !status) {
+      return std::unexpected(status.error());
+    }
+
+    const auto diff = core::diff_lines(*before, after);
+    const auto stats = core::diff_stats(diff);
+    applied.push_back({{"path", file.path},
+                       {"hunks", file.hunks.size()},
+                       {"added", stats.added},
+                       {"removed", stats.removed}});
+  }
+
+  const std::size_t count = applied.size();
+  json out = {{"files", std::move(applied)}, {"count", count}};
+  return ToolResult{.output = std::move(out)};
+}
+
 }  // namespace
 
 core::Status register_file_tools(ToolRegistry& registry) {
@@ -524,6 +734,11 @@ core::Status register_file_tools(ToolRegistry& registry) {
       make_tool(descriptor("file.list", "List directory", "List the entries of a directory.",
                            {{"path", {{"type", "string"}}}}, json::array({"path"})),
                 list_tool)));
+  FREECODER_TRY(registry.add(make_tool(
+      descriptor("file.patch", "Apply patch", "Apply a unified diff to the file(s) it names.",
+                 {{"patch", {{"type", "string"}}}, {"path", {{"type", "string"}}}},
+                 json::array({"patch"})),
+      patch_tool)));
   return {};
 }
 
