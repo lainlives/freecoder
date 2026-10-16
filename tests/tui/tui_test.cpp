@@ -228,5 +228,29 @@ TEST(TuiRender, PickerListsModelsAndHighlights) {
   EXPECT_NE(frame.lines[4].find("Model - openai"), std::string::npos);
 }
 
+TEST(TuiRender, DiffLinesAreStyled) {
+  const std::string diff = "--- a/f\n+++ b/f\n@@ -1 +1 @@\n-old\n+new\n context\n";
+  const auto lines = render_diff(diff);
+  ASSERT_GE(lines.size(), 6U);
+  EXPECT_EQ(lines[0].style, LineStyle::Header);   // --- a/f
+  EXPECT_EQ(lines[2].style, LineStyle::Header);   // @@
+  EXPECT_EQ(lines[3].style, LineStyle::Removed);  // -old
+  EXPECT_EQ(lines[4].style, LineStyle::Added);    // +new
+  EXPECT_EQ(lines[5].style, LineStyle::Plain);    // context
+}
+
+TEST(TuiRender, FrameCarriesStylesForTranscript) {
+  TuiView view;
+  view.title = "t";
+  view.transcript = {StyledLine{"+added", LineStyle::Added},
+                     StyledLine{"-removed", LineStyle::Removed}};
+
+  const Frame frame = render_frame(view, 20, 6);
+  EXPECT_EQ(frame.styles[0], LineStyle::Header);  // title
+  EXPECT_EQ(frame.styles[1], LineStyle::Added);
+  EXPECT_EQ(frame.styles[2], LineStyle::Removed);
+  EXPECT_EQ(frame.styles.size(), frame.lines.size());
+}
+
 }  // namespace
 }  // namespace freecoder::tui

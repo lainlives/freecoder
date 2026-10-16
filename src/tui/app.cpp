@@ -24,7 +24,7 @@ struct TuiApp::Impl {
   LineEditor editor;
   LineEditor edit_editor;
 
-  std::vector<std::string> transcript;
+  std::vector<StyledLine> transcript;
   std::string streaming;
   std::string status = "ready";
 
@@ -42,7 +42,7 @@ struct TuiApp::Impl {
 
   std::mutex mutex;
   std::string pending_delta;
-  std::vector<std::string> pending_result;
+  std::vector<StyledLine> pending_result;
   bool have_result = false;
   std::atomic<bool> busy{false};
   std::atomic<bool> running{true};

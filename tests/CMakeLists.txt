@@ -7,9 +7,11 @@ add_executable(freecoder_tests
   core/event_bus_test.cpp
   core/config_test.cpp
   core/async_test.cpp
+  core/diff_test.cpp
   plugin/registry_test.cpp
   plugin/manifest_test.cpp
   plugin/manager_test.cpp
+  plugin/builtin_tools_test.cpp
   agent/agent_test.cpp
   agent/session_test.cpp
   agent/openai_compat_test.cpp

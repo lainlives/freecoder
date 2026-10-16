@@ -141,9 +141,32 @@ void Terminal::write(std::string_view data) {
 }
 
 void Terminal::draw(const Frame& frame) {
+  const auto color_for = [](LineStyle style) -> const char* {
+    switch (style) {
+      case LineStyle::Added:
+        return "\x1b[32m";
+      case LineStyle::Removed:
+        return "\x1b[31m";
+      case LineStyle::Dim:
+        return "\x1b[2m";
+      case LineStyle::Header:
+        return "\x1b[1m";
+      case LineStyle::Plain:
+      default:
+        return "";
+    }
+  };
   std::string out = "\x1b[H";
   for (std::size_t i = 0; i < frame.lines.size(); ++i) {
+    const LineStyle style = i < frame.styles.size() ? frame.styles[i] : LineStyle::Plain;
+    const char* color = color_for(style);
+    if (color[0] != '\0') {
+      out += color;
+    }
     out += frame.lines[i];
+    if (color[0] != '\0') {
+      out += "\x1b[0m";
+    }
     out += "\x1b[K";
     if (i + 1 < frame.lines.size()) {
       out += "\r\n";

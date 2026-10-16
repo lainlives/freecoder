@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "freecoder/tui/render.hpp"
 #include "freecoder/tui/settings.hpp"
 
 namespace freecoder::tui {
@@ -39,9 +40,10 @@ class Backend {
   [[nodiscard]] virtual std::vector<std::string> list_provider_models() = 0;
 
   /// Run the agent for `prompt`. `on_delta` receives streamed assistant text.
-  /// Returns transcript lines to append. Blocking; called on a worker thread.
-  virtual std::vector<std::string> run(const std::string& prompt,
-                                       const std::function<void(const std::string&)>& on_delta) = 0;
+  /// Returns styled transcript lines to append (diffs are colourised). Blocking;
+  /// called on a worker thread.
+  virtual std::vector<StyledLine> run(const std::string& prompt,
+                                      const std::function<void(const std::string&)>& on_delta) = 0;
 };
 
 /// An interactive terminal UI over a `Backend`.

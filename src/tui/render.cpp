@@ -1,6 +1,7 @@
 #include "freecoder/tui/render.hpp"
 
 #include <algorithm>
+#include <string_view>
 #include <utility>
 
 namespace freecoder::tui {
@@ -20,6 +21,15 @@ namespace {
     lines.push_back(text.substr(start, static_cast<std::size_t>(width)));
   }
   return lines;
+}
+
+/// Wrap a styled line into `width`-column chunks, preserving the style.
+[[nodiscard]] std::vector<StyledLine> wrap_styled(const StyledLine& line, int width) {
+  std::vector<StyledLine> wrapped;
+  for (auto& chunk : wrap(line.text, width)) {
+    wrapped.emplace_back(std::move(chunk), line.style);
+  }
+  return wrapped;
 }
 
 /// Truncate or pad `line` to exactly `width` columns.
@@ -53,19 +63,43 @@ constexpr std::size_t kLabelColumn = 22;
 
 }  // namespace
 
+std::vector<StyledLine> render_diff(std::string_view diff_text) {
+  std::vector<StyledLine> lines;
+  std::size_t start = 0;
+  while (start < diff_text.size()) {
+    const auto pos = diff_text.find('\n', start);
+    const auto end = pos == std::string_view::npos ? diff_text.size() : pos;
+    const std::string_view raw = diff_text.substr(start, end - start);
+    LineStyle style = LineStyle::Plain;
+    if (raw.starts_with("+++") || raw.starts_with("---") || raw.starts_with("@@")) {
+      style = LineStyle::Header;
+    } else if (raw.starts_with("+")) {
+      style = LineStyle::Added;
+    } else if (raw.starts_with("-")) {
+      style = LineStyle::Removed;
+    }
+    lines.emplace_back(std::string(raw), style);
+    if (pos == std::string_view::npos) {
+      break;
+    }
+    start = pos + 1;
+  }
+  return lines;
+}
+
 Frame render_frame(const TuiView& view, int width, int height) {
   width = std::max(width, 4);
   height = std::max(height, 4);
   const int content_rows = height - 3;
   const bool list_view = view.options_open || view.picker_open;
 
-  std::vector<std::string> content;
+  std::vector<StyledLine> content;
   if (view.picker_open) {
     if (view.picker_items.empty()) {
       content.emplace_back("(no models found)");
     } else {
       for (std::size_t i = 0; i < view.picker_items.size(); ++i) {
-        content.push_back((i == view.picker_selected ? "> " : "  ") + view.picker_items[i]);
+        content.emplace_back((i == view.picker_selected ? "> " : "  ") + view.picker_items[i]);
       }
     }
   } else if (view.options_open) {
@@ -73,25 +107,25 @@ Frame render_frame(const TuiView& view, int width, int height) {
       content.emplace_back("(no settings)");
     } else {
       for (std::size_t i = 0; i < view.settings.size(); ++i) {
-        content.push_back(setting_line(view.settings[i], i == view.selected));
+        content.emplace_back(setting_line(view.settings[i], i == view.selected));
       }
     }
   } else {
     for (const auto& line : view.transcript) {
-      for (auto& wrapped : wrap(line, width)) {
+      for (auto& wrapped : wrap_styled(line, width)) {
         content.push_back(std::move(wrapped));
       }
     }
     if (!view.streaming.empty()) {
       for (auto& wrapped : wrap("assistant: " + view.streaming, width)) {
-        content.push_back(std::move(wrapped));
+        content.emplace_back(std::move(wrapped));
       }
     }
   }
 
   // Pick the visible window: lists scroll to keep the selection in view; the
   // transcript auto-scrolls to the tail.
-  std::vector<std::string> visible;
+  std::vector<StyledLine> visible;
   if (list_view && content_rows > 0) {
     const std::size_t anchor = view.picker_open ? view.picker_selected : view.selected;
     const auto rows = static_cast<std::size_t>(content_rows);
@@ -122,8 +156,10 @@ Frame render_frame(const TuiView& view, int width, int height) {
     title += "  [Options]";
   }
   frame.lines.push_back(pad(std::move(title), width));
+  frame.styles.push_back(LineStyle::Header);
   for (auto& line : visible) {
-    frame.lines.push_back(pad(std::move(line), width));
+    frame.lines.push_back(pad(std::move(line.text), width));
+    frame.styles.push_back(line.style);
   }
 
   std::string status = view.status;
@@ -141,10 +177,12 @@ Frame render_frame(const TuiView& view, int width, int height) {
     }
   }
   frame.lines.push_back(pad(std::move(status), width));
+  frame.styles.push_back(LineStyle::Dim);
 
   // Bottom line: the overflow hint when browsing lists, otherwise the prompt.
   if (view.picker_open) {
     frame.lines.push_back(pad("Up/Down select - Enter choose - Esc cancel", width));
+    frame.styles.push_back(LineStyle::Dim);
     frame.cursor_row = height - 1;
     frame.cursor_col = 0;
     return frame;
@@ -152,6 +190,7 @@ Frame render_frame(const TuiView& view, int width, int height) {
   if (view.options_open && !view.editing) {
     frame.lines.push_back(
         pad("Up/Down select - Enter edit/toggle - Ctrl-S save - Esc close", width));
+    frame.styles.push_back(LineStyle::Dim);
     frame.cursor_row = height - 1;
     frame.cursor_col = 0;
     return frame;
@@ -169,6 +208,7 @@ Frame render_frame(const TuiView& view, int width, int height) {
   }
   std::string shown = text.substr(offset, static_cast<std::size_t>(avail));
   frame.lines.push_back(pad("> " + shown, width));
+  frame.styles.push_back(LineStyle::Plain);
 
   frame.cursor_row = height - 1;
   frame.cursor_col = 2 + static_cast<int>(cursor - offset);

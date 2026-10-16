@@ -10,6 +10,7 @@ add_library(freecoder_core STATIC
   core/scheduler.cpp
   core/log.cpp
   core/config.cpp
+  core/diff.cpp
 )
 add_library(freecoder::core ALIAS freecoder_core)
 
@@ -58,6 +59,7 @@ add_library(freecoder_plugin STATIC
   plugin/tool.cpp
   plugin/registry.cpp
   plugin/manifest.cpp
+  plugin/builtin_tools.cpp
   plugin/manager.cpp
 )
 add_library(freecoder::plugin ALIAS freecoder_plugin)

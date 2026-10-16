@@ -18,6 +18,7 @@
 #include "freecoder/agent/transport.hpp"
 #include "freecoder/core/cancellation.hpp"
 #include "freecoder/core/log.hpp"
+#include "freecoder/plugin/builtin_tools.hpp"
 #include "freecoder/plugin/tool.hpp"
 #include "freecoder/sdk/client.hpp"
 #include "freecoder/server/api.hpp"
@@ -87,6 +88,13 @@ void register_builtin_tools(freecoder::plugin::ToolRegistry& registry) {
                                        -> freecoder::core::Result<freecoder::plugin::ToolResult> {
                                      return freecoder::plugin::ToolResult{.output = input};
                                    }));
+
+  // Core file tools (read/write/edit/list); edits report a unified diff.
+  const auto file_tools = freecoder::plugin::register_file_tools(registry);
+  if (!file_tools) {
+    freecoder::core::Log::logger()->warn("file tools unavailable: {}",
+                                         file_tools.error().message());
+  }
 }
 
 int command_tools(freecoder::sdk::Client& client) {

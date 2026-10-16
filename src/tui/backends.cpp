@@ -27,8 +27,9 @@ namespace {
 
 using nlohmann::json;
 
-/// Append a human-readable rendering of a message to `lines`.
-void append_message(std::vector<std::string>& lines, const agent::Message& message) {
+/// Append a human-readable rendering of a message to `lines`. Tool results that
+/// carry a `diff` field are rendered as a colourised diff.
+void append_message(std::vector<StyledLine>& lines, const agent::Message& message) {
   std::string line = std::string(agent::to_string(message.role)) + ": ";
   const std::string text = message.text();
   if (!text.empty()) {
@@ -37,13 +38,27 @@ void append_message(std::vector<std::string>& lines, const agent::Message& messa
   for (const auto& call : message.tool_calls()) {
     line += "[tool " + call.name + " " + call.arguments.dump() + "]";
   }
+  lines.emplace_back(std::move(line));
+
   for (const auto& part : message.parts) {
-    if (part.kind == agent::Part::Kind::ToolResult) {
-      line += "[result " + part.tool_name + " " + part.result.dump() +
-              (part.is_error ? " ERROR" : "") + "]";
+    if (part.kind != agent::Part::Kind::ToolResult) {
+      continue;
+    }
+    std::string diff;
+    if (part.result.is_object() && part.result.contains("diff") &&
+        part.result.at("diff").is_string()) {
+      diff = part.result.at("diff").get<std::string>();
+    }
+    if (!diff.empty()) {
+      lines.emplace_back("- " + part.tool_name + (part.is_error ? " (error)" : ""), LineStyle::Dim);
+      for (auto& styled : render_diff(diff)) {
+        lines.push_back(std::move(styled));
+      }
+    } else {
+      lines.emplace_back("[result " + part.tool_name + " " + part.result.dump() +
+                         (part.is_error ? " ERROR" : "") + "]");
     }
   }
-  lines.push_back(std::move(line));
 }
 
 // --- Setting helpers ---------------------------------------------------------
@@ -382,9 +397,9 @@ class LocalBackend final : public Backend {
     return models ? *models : std::vector<std::string>{};
   }
 
-  std::vector<std::string> run(const std::string& prompt,
-                               const std::function<void(const std::string&)>& on_delta) override {
-    std::vector<std::string> lines;
+  std::vector<StyledLine> run(const std::string& prompt,
+                              const std::function<void(const std::string&)>& on_delta) override {
+    std::vector<StyledLine> lines;
     if (provider_ == nullptr) {
       lines.push_back("error: no model provider configured (open /config to set model.name)");
       return lines;
@@ -545,8 +560,8 @@ class RemoteBackend final : public Backend {
     return ids;
   }
 
-  std::vector<std::string> run(const std::string& prompt,
-                               const std::function<void(const std::string&)>& on_delta) override {
+  std::vector<StyledLine> run(const std::string& prompt,
+                              const std::function<void(const std::string&)>& on_delta) override {
     core::CancellationSource stop;
     std::thread delta_thread([&] {
       auto status = client_.subscribe_events(
@@ -581,7 +596,7 @@ class RemoteBackend final : public Backend {
     stop.cancel();
     delta_thread.join();
 
-    std::vector<std::string> lines;
+    std::vector<StyledLine> lines;
     if (!result) {
       lines.push_back("error: " + result.error().message());
       return lines;
