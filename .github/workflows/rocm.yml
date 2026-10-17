@@ -9,16 +9,9 @@ jobs:
         target: ["gfx900", "gfx906", "gfx1010", "gfx1030", "gfx1100", "gfx1201"]
     runs-on: ubuntu-latest
     container: rocm/dev-ubuntu-24.04:7.2.4
-
-    env:
-      CMAKE_CXX_COMPILER: /opt/rocm/llvm/bin/clang++
-      CMAKE_HIP_COMPILER: /opt/rocm/bin/hipcc
-      HIPCC_TARGETS: ${{ matrix.target }}
-      PATH: /opt/rocm/bin:$PATH
-      ROCM_PATH: /opt/rocm
-      HIP_PATH: /opt/rocm
-      HIP_CLANG_PATH: /opt/rocm/llvm/bin
-
+    defaults:
+      run:
+        shell: bash
     steps:
       - name: Install build deps
         run: |
@@ -31,6 +24,14 @@ jobs:
       - name: Build Project for ROCm
         env:
           ROCM_PATH: /opt/rocm
+          CMAKE_CXX_COMPILER: /opt/rocm/llvm/bin/clang++
+          CMAKE_HIP_COMPILER: /opt/rocm/bin/hipcc
+          HIPCC_TARGETS: ${{ matrix.target }}
+          PATH: /opt/rocm/bin:$PATH
+          ROCM_PATH: /opt/rocm
+          HIP_PATH: /opt/rocm
+          HIP_CLANG_PATH: /opt/rocm/llvm/bin
+
         run: |
           building for ${{ matrix.target }}
           echo "ROCm Installation:"
