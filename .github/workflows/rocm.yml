@@ -34,7 +34,7 @@ jobs:
           HIP_CLANG_PATH: /opt/rocm/llvm/bin
 
         run: |
-          building for ${{ matrix.target }}
+          echo "building for ${{ matrix.target }}"
           echo "ROCm Installation:"
           hipconfig --full
           hipcc --version
