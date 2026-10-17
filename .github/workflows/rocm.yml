@@ -23,7 +23,6 @@ jobs:
 
       - name: Build Project for ROCm
         env:
-          ROCM_PATH: /opt/rocm
           CMAKE_CXX_COMPILER: /opt/rocm/llvm/bin/clang++
           CMAKE_HIP_COMPILER: /opt/rocm/bin/hipcc
           HIPCC_TARGETS: ${{ matrix.target }}
