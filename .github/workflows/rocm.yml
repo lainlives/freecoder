@@ -16,7 +16,7 @@ jobs:
     steps:
       - name: Install build deps
         run: |
-          sudo dnf install -y ninja-build @development-tools autoconf automake libtool cmake json-devel fmt-devel git tar bash rocm-devel rocm hipblas-devel rocm-hip-devel
+          sudo dnf install -y --setopt=install_weak_deps=False  ninja-build @development-tools autoconf automake libtool cmake json-devel fmt-devel git tar bash rocm-devel rocm hipblas-devel rocm-hip-devel
 
 
       - name: Checkout Code
