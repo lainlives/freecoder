@@ -1,9 +1,10 @@
 name: ROCm CI
 
-on: [push, pull_request]
+on: [push, pull_request, workflow_dispatch]
 
 jobs:
-  build-rocm-fedora:
+ build-rocm-fedora-auto:
+    if: github.event_name == 'push' || github.event_name == 'pull_request'
     strategy:
       fail-fast: false
       matrix:
@@ -20,7 +21,6 @@ jobs:
       - name: Build Project for ROCm
         env:
           CMAKE_HIP_COMPILER: /usr/bin/hipcc
-
         run: |
           echo "building for ${{ matrix.target }}"
           echo "ROCm Installation:"
@@ -36,80 +36,79 @@ jobs:
             -DGPU_TARGETS=${{ matrix.target }} \
             ..
           ninja
+
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: freecoder-rocm
           path: build/out/
 
-on: [workflow_dispatch]
-build-rocm-fedora-manual:
-  strategy:
-    fail-fast: false
-    matrix:
-      target: ["gfx1201", "gfx900", "gfx1010"]
-  runs-on: ubuntu-latest
-  container: lainlives/fedora_rocm:rawhide
-  defaults:
-    run:
-      shell: bash
-  steps:
-    - name: Checkout Code
-      uses: actions/checkout@v4
+  # Job 2: Runs only when manually triggered via workflow_dispatch
+  build-rocm-fedora-manual:
+    if: github.event_name == 'workflow_dispatch'
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ["gfx1201", "gfx900", "gfx1010"]
+    runs-on: ubuntu-latest
+    container: lainlives/fedora_rocm:rawhide
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
 
-    - name: Build Project for ROCm
-      env:
-        CMAKE_HIP_COMPILER: /usr/bin/hipcc
+      - name: Build Project for ROCm
+        env:
+          CMAKE_HIP_COMPILER: /usr/bin/hipcc
+        run: |
+          echo "building for ${{ matrix.target }}"
+          echo "ROCm Installation:"
+          git config --global --add safe.directory /__w/freecoder/freecoder
+          hipconfig --full
+          hipcc --version
+          git submodule update --init --recursive
 
-      run: |
-        echo "building for ${{ matrix.target }}"
-        echo "ROCm Installation:"
-        git config --global --add safe.directory /__w/freecoder/freecoder
-        hipconfig --full
-        hipcc --version
-        git submodule update --init --recursive
+          mkdir build && cd build
+          cmake -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DFREECODER_ENABLE_HIP=ON \
+            -DGPU_TARGETS=${{ matrix.target }} \
+            ..
+          ninja
 
-        mkdir build && cd build
-        cmake -G Ninja \
-          -DCMAKE_BUILD_TYPE=Release \
-          -DFREECODER_ENABLE_HIP=ON \
-          -DGPU_TARGETS=${{ matrix.target }} \
-          ..
-        ninja
-        # cp /usr/lib64/rocm/*/lib/hipblaslt.* out/lib/
-        # cp /usr/lib64/rocm/*/lib/hipblaslt/hipblaslt/ out/lib/ -r
-        # cp /usr/lib64/rocm/*/lib/librocsparse.* out/lib/
-        # cp /usr/lib64/rocm/*/lib/libamdhip64.* out/lib/
-    - name: Copy ROCm libraries
-      run: |
-        for lib in libamd_comgr libamdhip64 libdrm_amdgpu libdrm libelf libggml-hip libhipblaslt libhipblas libhsa-runtime64 libnuma librocblas librocprofiler-register librocroller librocsolver libroctx64; do
+      - name: Copy ROCm libraries
+        run: |
+          for lib in libamd_comgr libamdhip64 libdrm_amdgpu libdrm libelf libggml-hip libhipblaslt libhipblas libhsa-runtime64 libnuma librocblas librocprofiler-register librocroller librocsolver libroctx64; do
 
-          # Recursively search /opt/rocm/
-          src_file=$(find /opt/rocm/ -type f -name "${lib}.so*" 2>/dev/null | head -n 1)
+            # Recursively search /opt/rocm/
+            src_file=$(find /opt/rocm/ -type f -name "${lib}.so*" 2>/dev/null | head -n 1)
 
-          # Recursively search /usr/lib64/rocm/
-          src_file=$(find /usr/lib64/rocm/ -type f -name "${lib}.so*" 2>/dev/null | head -n 1)
+            # Recursively search /usr/lib64/rocm/
+            [ -z "$src_file" ] && src_file=$(find /usr/lib64/rocm/ -type f -name "${lib}.so*" 2>/dev/null | head -n 1)
 
-          # Recursively search directories in LD_LIBRARY_PATH
-          if [ -z "$src_file" ] && [ -n "$LD_LIBRARY_PATH" ]; then
-            IFS=':' read -ra ld_dirs <<< "$LD_LIBRARY_PATH"
-            for ld_dir in "${ld_dirs[@]}"; do
-              if [ -d "$ld_dir" ]; then
-                src_file=$(find "$ld_dir" -type f -name "${lib}.so*" 2>/dev/null | head -n 1)
-                [ -n "$src_file" ] && break
-              fi
-            done
-          fi
+            # Recursively search directories in LD_LIBRARY_PATH
+            if [ -z "$src_file" ] && [ -n "$LD_LIBRARY_PATH" ]; then
+              IFS=':' read -ra ld_dirs <<< "$LD_LIBRARY_PATH"
+              for ld_dir in "${ld_dirs[@]}"; do
+                if [ -d "$ld_dir" ]; then
+                  src_file=$(find "$ld_dir" -type f -name "${lib}.so*" 2>/dev/null | head -n 1)
+                  [ -n "$src_file" ] && break
+                fi
+              done
+            fi
 
-          # 3. Copy file or warn
-          if [ -n "$src_file" ]; then
-            cp "$src_file" "out/lib/${lib}.so"
-          else
-            echo "Warning: ${lib} not found "
-          fi
-        done
-    - name: Upload Build Artifacts
-      uses: actions/upload-artifact@v4
-      with:
-        name: freecoder-rocm
-        path: build/out/
+            # 3. Copy file or warn
+            if [ -n "$src_file" ]; then
+              cp "$src_file" "out/lib/${lib}.so"
+            else
+              echo "Warning: ${lib} not found "
+            fi
+          done
+
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: freecoder-rocm
+          path: build/out/
