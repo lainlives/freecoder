@@ -13,7 +13,7 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 project(
   freecoder
   VERSION 0.1.0
-  DESCRIPTION "A C++ agent runtime and plugin platform"
+  DESCRIPTION "A fast agent coding harness"
   HOMEPAGE_URL "https://github.com/lainlives/freecoder"
   LANGUAGES C CXX
 )
