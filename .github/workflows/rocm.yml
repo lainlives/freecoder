@@ -7,8 +7,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        target: ["gfx900", "gfx906", "gfx1010", "gfx1030", "gfx1100", "gfx1201"]
-    runs-on: fedora-latest
+        target: ["gfx900", "gfx90c", "gfx906", "gfx908", "gfx90a", "gfx942", "gfx950", "gfx1250", "gfx1010", "gfx1011", "gfx1012", "gfx1030", "gfx1031", "gfx1032", "gfx1033", "gfx1034", "gfx1035", "gfx1036", "gfx1100", "gfx1101", "gfx1102", "gfx1103", "gfx1050", "gfx1051", "gfx1052", "gfx1053", "gfx1201"]
+    runs-on: fedora
     container: fedora:rawhide
     defaults:
       run:
@@ -16,7 +16,7 @@ jobs:
     steps:
       - name: Install build deps
         run: |
-          sudo dnf install -y ninja-build @development-tools autoconf automake libtool cmake json-devel fmt-devel git tar bash
+          sudo dnf install -y ninja-build @development-tools autoconf automake libtool cmake json-devel fmt-devel git tar bash rocm-devel rocm hipblas-devel rocm-hip-devel
 
 
       - name: Checkout Code
@@ -24,19 +24,11 @@ jobs:
 
       - name: Build Project for ROCm
         env:
-          CMAKE_CXX_COMPILER: /opt/rocm/llvm/bin/clang++
-          CMAKE_HIP_COMPILER: /opt/rocm/bin/hipcc
-          HIPCC_TARGETS: ${{ matrix.target }}
-          PATH: /opt/rocm/llvm/bin:/opt/rocm/bin:/sbin:/usr/sbin:/bin:/usr/bin
-          LD_LIBRARY_PATH: /opt/rocm/lib:/lib64:/usr/lib64:/usr/lib:/lib
-          ROCM_PATH: /opt/rocm
-          HIP_PATH: /opt/rocm
-          HIP_CLANG_PATH: /opt/rocm/llvm/bin
+          CMAKE_HIP_COMPILER: /usr/bin/hipcc
 
         run: |
           echo "building for ${{ matrix.target }}"
           echo "ROCm Installation:"
-          source scripts/rocm_env.sh /opt/rocm ${{ matrix.target }}
           git config --global --add safe.directory /__w/freecoder/freecoder
           hipconfig --full
           hipcc --version
