@@ -3,7 +3,7 @@ name: ROCm CI
 on: [workflow_dispatch]
 
 jobs:
-  build-rocm-fedora:
+  build-rocm-fedora-manual:
     strategy:
       fail-fast: false
       matrix:

@@ -3,7 +3,7 @@ name: ROCm CI
 on: [push, pull_request]
 
 jobs:
-  build-rocm-fedora:
+  build-rocm-fedora-rawhide:
     strategy:
       fail-fast: false
       matrix:

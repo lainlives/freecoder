@@ -3,7 +3,7 @@ name: ROCm CI
 on: [push, pull_request]
 
 jobs:
-  build-rocm-fedora:
+  build-rocm-fedora-44:
     strategy:
       fail-fast: false
       matrix:
