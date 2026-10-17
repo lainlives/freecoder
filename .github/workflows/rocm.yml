@@ -6,7 +6,7 @@ jobs:
   build-rocmin:
     strategy:
       matrix:
-        target: ["gfx900", "gfx906", "gfx1030", "gfx1100", "gfx1201"]
+        target: ["gfx900", "gfx906", "gfx1010", "gfx1030", "gfx1100", "gfx1201"]
     runs-on: ubuntu-latest
     container: rocm/dev-ubuntu-24.04:7.2.4
 
@@ -20,13 +20,13 @@ jobs:
       HIP_CLANG_PATH: /opt/rocm/llvm/bin
 
     steps:
-      - name: Checkout Code
-        uses: actions/checkout@v4
-
-      - name: Install Ninja
+      - name: Install build deps
         run: |
           apt-get update
-          apt-get install -y ninja-build build-essential autoconf automake libtool cmake nlohmann-json3-dev libfmt-dev git
+          apt-get install -y ninja-build build-essential autoconf automake libtool cmake nlohmann-json3-dev libfmt-dev git tar
+
+      - name: Checkout Code
+        uses: actions/checkout@v4
 
       - name: Build Project for ROCm
         env:
