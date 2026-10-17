@@ -3,21 +3,21 @@ name: ROCm CI
 on: [push, pull_request]
 
 jobs:
-  build-rocmin:
+  build-rocm-fedora:
     strategy:
       fail-fast: false
       matrix:
         target: ["gfx900", "gfx906", "gfx1010", "gfx1030", "gfx1100", "gfx1201"]
-    runs-on: ubuntu-latest
-    container: rocm/dev-ubuntu-24.04:7.2.4
+    runs-on: fedora-latest
+    container: fedora:rawhide
     defaults:
       run:
         shell: bash
     steps:
       - name: Install build deps
         run: |
-          apt-get update
-          apt-get install -y ninja-build build-essential autoconf automake libtool cmake nlohmann-json3-dev libfmt-dev git tar bash
+          sudo dnf install -y ninja-build @development-tools autoconf automake libtool cmake json-devel fmt-devel git tar bash
+
 
       - name: Checkout Code
         uses: actions/checkout@v4
