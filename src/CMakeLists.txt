@@ -11,6 +11,7 @@ add_library(freecoder_core STATIC
   core/log.cpp
   core/config.cpp
   core/diff.cpp
+  core/skill.cpp
 )
 add_library(freecoder::core ALIAS freecoder_core)
 
