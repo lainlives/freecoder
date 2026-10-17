@@ -1,0 +1,5 @@
+if(EXISTS "/home/lainlives/freecoder/tests/freecoder_tests[1]_tests.cmake")
+  include("/home/lainlives/freecoder/tests/freecoder_tests[1]_tests.cmake")
+else()
+  add_test(freecoder_tests_NOT_BUILT freecoder_tests_NOT_BUILT)
+endif()
