@@ -1,6 +1,6 @@
 name: ROCm CI
 
-on: [push, pull_request, workflow_dispatch]
+on: [push, pull_request]
 
 jobs:
   build-rocm-fedora:
@@ -9,7 +9,7 @@ jobs:
       matrix:
         target: ["gfx1201", "gfx900", "gfx90c", "gfx906", "gfx908", "gfx90a", "gfx942", "gfx950", "gfx1250", "gfx1010", "gfx1011", "gfx1012", "gfx1030", "gfx1031", "gfx1032", "gfx1033", "gfx1034", "gfx1035", "gfx1036", "gfx1100", "gfx1101", "gfx1102", "gfx1103", "gfx1050", "gfx1051", "gfx1052", "gfx1053", "gfx1200"]
     runs-on: ubuntu-latest
-    container: lainlives/fedora_rocm:rawhide
+    container: lainlives/fedora_rocm:44
     defaults:
       run:
         shell: bash
@@ -36,8 +36,37 @@ jobs:
             -DGPU_TARGETS=${{ matrix.target }} \
             ..
           ninja
+      - name: Copy ROCm libraries
+        run: |
+          for lib in libamd_comgr libamdhip64 libdrm_amdgpu libdrm libelf libggml-hip libhipblaslt libhipblas libhsa-runtime64 libnuma librocblas librocprofiler-register librocroller librocsolver libroctx64; do
+
+            # Recursively search /opt/rocm/
+            src_file=$(find /opt/rocm/ -type f -name "${lib}.so*" 2>/dev/null | head -n 1)
+
+            # Recursively search /usr/lib64/rocm/
+            src_file=$(find /usr/lib64/rocm/ -type f -name "${lib}.so*" 2>/dev/null | head -n 1)
+
+            # Fallback: Recursively search directories in LD_LIBRARY_PATH
+            if [ -z "$src_file" ] && [ -n "$LD_LIBRARY_PATH" ]; then
+              IFS=':' read -ra ld_dirs <<< "$LD_LIBRARY_PATH"
+              for ld_dir in "${ld_dirs[@]}"; do
+                if [ -d "$ld_dir" ]; then
+                  src_file=$(find "$ld_dir" -type f -name "${lib}.so*" 2>/dev/null | head -n 1)
+                  [ -n "$src_file" ] && break
+                fi
+              done
+            fi
+
+            # 3. Copy file or warn
+            if [ -n "$src_file" ]; then
+              cp "$src_file" "out/lib/${lib}.so"
+            else
+              echo "Warning: ${lib} not found "
+            fi
+          done
       - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
         with:
           name: freecoder-rocm
           path: build/out/
+
