@@ -5,6 +5,7 @@ on: [push, pull_request]
 jobs:
   build-rocmin:
     strategy:
+      fail-fast: false
       matrix:
         target: ["gfx900", "gfx906", "gfx1010", "gfx1030", "gfx1100", "gfx1201"]
     runs-on: ubuntu-latest
