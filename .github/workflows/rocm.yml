@@ -36,6 +36,7 @@ jobs:
         run: |
           echo "building for ${{ matrix.target }}"
           echo "ROCm Installation:"
+          source scripts/rocm_env.sh /opt/rocm ${{ matrix.target }}
           git config --global --add safe.directory /__w/freecoder/freecoder
           hipconfig --full
           hipcc --version

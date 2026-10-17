@@ -9,12 +9,12 @@ option(FREECODER_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" OFF)
 option(FREECODER_ENABLE_ASAN "Enable AddressSanitizer" OFF)
 option(FREECODER_ENABLE_UBSAN "Enable UndefinedBehaviorSanitizer" OFF)
 option(FREECODER_ENABLE_TSAN "Enable ThreadSanitizer" OFF)
-option(FREECODER_ENABLE_LTO "Enable link-time optimization" OFF)
+option(FREECODER_ENABLE_LTO "Enable link-time optimization" ON)
 
 option(FREECODER_ENABLE_NETWORK "Enable network transports (libcurl)" ON)
 option(FREECODER_ENABLE_SQLITE "Enable SQLite-backed storage" ON)
 option(FREECODER_ENABLE_CRYPTO "Enable OpenSSL-backed crypto" ON)
-option(FREECODER_ENABLE_GRPC "Enable gRPC transport" OFF)
+option(FREECODER_ENABLE_GRPC "Enable gRPC transport" ON)
 
 # Detect sanitizer support from the active compiler.
 if(FREECODER_ENABLE_ASAN OR FREECODER_ENABLE_UBSAN OR FREECODER_ENABLE_TSAN)
