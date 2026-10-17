@@ -12,11 +12,17 @@ namespace freecoder::tui {
 
 /// A render style the terminal maps onto ANSI attributes.
 enum class LineStyle {
-  Plain,    ///< Default foreground.
-  Added,    ///< Green (diff additions).
-  Removed,  ///< Red (diff deletions).
-  Dim,      ///< Faint (secondary text).
-  Header,   ///< Bold (diff/hunk headers).
+  Plain,      ///< Default foreground.
+  Added,      ///< Green (diff additions).
+  Removed,    ///< Red (diff deletions).
+  Dim,        ///< Faint (secondary text).
+  Header,     ///< Bold (diff/hunk headers).
+  User,       ///< Bold cyan (user prompts).
+  Assistant,  ///< Cyan (assistant responses).
+  Tool,       ///< Yellow (tool invocations and details).
+  Error,      ///< Bold red (errors and failures).
+  Success,    ///< Bold green (completed status and successes).
+  Highlight,  ///< Bold white / inverted (selected items / highlights).
 };
 
 /// A line of text with an associated style.
@@ -41,6 +47,8 @@ struct TuiView {
   std::string input;                   ///< Current input line.
   std::size_t cursor = 0;              ///< Cursor index within `input`.
   bool busy = false;                   ///< A run is in progress.
+  std::string busy_indicator;          ///< Optional animated spinner or indicator.
+  std::size_t scroll_offset = 0;       ///< Rows scrolled up from transcript bottom.
 
   // Options overlay.
   bool options_open = false;      ///< Draw the settings list instead of the transcript.
@@ -55,6 +63,7 @@ struct TuiView {
   std::vector<std::string> picker_items;  ///< Candidate model ids.
   std::size_t picker_selected = 0;        ///< Highlighted model.
   std::string picker_title;               ///< Header for the picker, e.g. "Model (openrouter)".
+  std::string picker_filter;              ///< Active search/filter string.
 };
 
 /// A rendered frame: exactly `height` lines, each at most `width` columns, plus

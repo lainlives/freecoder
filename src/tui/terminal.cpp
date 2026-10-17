@@ -151,6 +151,18 @@ void Terminal::draw(const Frame& frame) {
         return "\x1b[2m";
       case LineStyle::Header:
         return "\x1b[1m";
+      case LineStyle::User:
+        return "\x1b[1;36m";
+      case LineStyle::Assistant:
+        return "\x1b[36m";
+      case LineStyle::Tool:
+        return "\x1b[33m";
+      case LineStyle::Error:
+        return "\x1b[1;31m";
+      case LineStyle::Success:
+        return "\x1b[1;32m";
+      case LineStyle::Highlight:
+        return "\x1b[1;37m";
       case LineStyle::Plain:
       default:
         return "";

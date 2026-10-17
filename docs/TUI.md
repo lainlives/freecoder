@@ -49,33 +49,49 @@ freecoder --config ~/.config/freecoder/config.jsonc tui
 
 | Key | Action |
 |-----|--------|
-| `Esc` | Close TUI / cancel in-flight agent turn (double-tap) |
-| `↑` `↓` | Scroll chat history |
-| `Enter` | Send prompt |
-| `/` | Open command palette |
-| `Tab` | Switch focus (chat ↔ tool panel) |
-| `Ctrl+C` | Force quit |
+| `Enter` | Send prompt / activate option / choose model |
+| `Tab` | Autocomplete slash command (e.g. `/m` → `/model`) |
+| `↑` `↓` | Recall command history / navigate list items |
+| `PgUp` `PgDn` | Scroll transcript history up/down |
+| `Ctrl+A` / `Home` | Move cursor to beginning of input line |
+| `Ctrl+E` / `End` | Move cursor to end of input line / return to bottom |
+| `Ctrl+W` / `Alt+⌫` | Delete word backwards |
+| `Alt+D` | Delete word forwards |
+| `Ctrl+K` | Kill line from cursor to end |
+| `Ctrl+U` | Kill line from cursor to start |
+| `Alt+B` / `Ctrl+←` | Move cursor backward one word |
+| `Alt+F` / `Ctrl+→` | Move cursor forward one word |
+| `Ctrl+O` | Open / close options configuration overlay |
+| `Ctrl+S` | Save options to configuration file |
+| `Ctrl+L` | Redraw / clear terminal screen |
+| `Esc` (double) | Cancel in-flight agent turn cooperatively |
+| `Ctrl+C` | Exit freecoder TUI |
+| `Ctrl+D` | Exit when input line is empty |
 
 ### Double-Escape cancellation
 
-Pressing `Esc` twice within 500ms cancels the current agent turn:
+Pressing `Esc` twice cancels the current agent turn:
 - Sends cancellation signal to the provider stream.
 - Cancels any running tool executions via `CancellationToken`.
-- Returns to the prompt with a "Cancelled" notice.
+- Returns to the prompt with a "cancelling…" notice.
 
 ## Commands
 
-Type `/` to open the command palette:
+Type `/` or press `Tab` to discover and autocomplete commands:
 
 | Command | Description |
 |---------|-------------|
-| `/help` | Show key bindings and commands |
+| `/help` | Show interactive guide of commands and keyboard shortcuts |
+| `/model [id]` | Switch active model directly or open the search-filterable picker |
+| `/models` | List available models for configured provider |
+| `/tools` | List registered agent tools |
+| `/todos` | Show current todo list |
+| `/status` | Display engine, provider, model, endpoint, and session info |
 | `/sessions` | List saved sessions (newest first) |
-| `/sessions <id>` | Resume a session |
-| `/tools` | List registered tools |
-| `/models` | List available models |
-| `/clear` | Clear chat history (keeps session) |
-| `/quit` | Exit TUI |
+| `/sessions <id>` | Resume a session (`/session new` starts a fresh session) |
+| `/config`, `/settings` | Open options configuration menu (`Ctrl-O`) |
+| `/clear` | Clear conversation transcript |
+| `/quit`, `/exit` | Exit TUI |
 
 ### `/sessions` command
 

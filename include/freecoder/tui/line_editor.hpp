@@ -18,6 +18,12 @@ class LineEditor {
   void move_right();
   void move_home();
   void move_end();
+  void move_word_left();
+  void move_word_right();
+  void delete_word_back();
+  void delete_word_forward();
+  void kill_to_end();
+  void kill_to_start();
 
   /// Replace the current line with the previous history entry.
   void history_prev();

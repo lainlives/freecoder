@@ -118,13 +118,13 @@ Frame render_frame(const TuiView& view, int width, int height) {
     }
     if (!view.streaming.empty()) {
       for (auto& wrapped : wrap("assistant: " + view.streaming, width)) {
-        content.emplace_back(std::move(wrapped));
+        content.emplace_back(std::move(wrapped), LineStyle::Assistant);
       }
     }
   }
 
   // Pick the visible window: lists scroll to keep the selection in view; the
-  // transcript auto-scrolls to the tail.
+  // transcript auto-scrolls to the tail or respects scroll_offset.
   std::vector<StyledLine> visible;
   if (list_view && content_rows > 0) {
     const std::size_t anchor = view.picker_open ? view.picker_selected : view.selected;
@@ -140,7 +140,12 @@ Frame render_frame(const TuiView& view, int width, int height) {
       visible.push_back(content[i]);
     }
   } else if (static_cast<int>(content.size()) > content_rows) {
-    visible.assign(content.end() - content_rows, content.end());
+    const std::size_t max_scroll = content.size() - static_cast<std::size_t>(content_rows);
+    const std::size_t offset = std::min(view.scroll_offset, max_scroll);
+    const std::size_t start = max_scroll - offset;
+    const auto first = content.begin() + static_cast<std::ptrdiff_t>(start);
+    const auto last = first + static_cast<std::ptrdiff_t>(content_rows);
+    visible.assign(first, last);
   } else {
     visible = content;
   }
@@ -150,6 +155,9 @@ Frame render_frame(const TuiView& view, int width, int height) {
 
   Frame frame;
   std::string title = view.title + (view.busy ? "  *" : "");
+  if (view.busy && !view.busy_indicator.empty()) {
+    title += " " + view.busy_indicator;
+  }
   if (view.picker_open) {
     title += "  [Models]";
   } else if (view.options_open) {
@@ -165,6 +173,9 @@ Frame render_frame(const TuiView& view, int width, int height) {
   std::string status = view.status;
   if (view.picker_open) {
     status = view.picker_title;
+    if (!view.picker_filter.empty()) {
+      status += "  [filter: " + view.picker_filter + "]";
+    }
     if (!view.picker_items.empty()) {
       status += "  (" + std::to_string(view.picker_selected + 1) + "/" +
                 std::to_string(view.picker_items.size()) + ")";
@@ -175,13 +186,18 @@ Frame render_frame(const TuiView& view, int width, int height) {
     } else if (!view.settings.empty() && view.selected < view.settings.size()) {
       status = view.settings[view.selected].help;
     }
+  } else if (view.scroll_offset > 0 && static_cast<int>(content.size()) > content_rows) {
+    const std::size_t max_scroll = content.size() - static_cast<std::size_t>(content_rows);
+    const std::size_t offset = std::min(view.scroll_offset, max_scroll);
+    status = "[↑ " + std::to_string(offset) + " lines - PgDn/End bottom]  " + status;
   }
   frame.lines.push_back(pad(std::move(status), width));
   frame.styles.push_back(LineStyle::Dim);
 
   // Bottom line: the overflow hint when browsing lists, otherwise the prompt.
   if (view.picker_open) {
-    frame.lines.push_back(pad("Up/Down select - Enter choose - Esc cancel", width));
+    frame.lines.push_back(
+        pad("Type to filter - Up/Down select - Enter choose - Esc cancel", width));
     frame.styles.push_back(LineStyle::Dim);
     frame.cursor_row = height - 1;
     frame.cursor_col = 0;
@@ -189,7 +205,7 @@ Frame render_frame(const TuiView& view, int width, int height) {
   }
   if (view.options_open && !view.editing) {
     frame.lines.push_back(
-        pad("Up/Down select - Enter edit/toggle - Ctrl-S save - Esc close", width));
+        pad("Up/Down select - Left/Right cycle - Enter edit - Ctrl-S save - Esc close", width));
     frame.styles.push_back(LineStyle::Dim);
     frame.cursor_row = height - 1;
     frame.cursor_col = 0;

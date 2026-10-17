@@ -34,6 +34,28 @@ TEST(TuiKeys, DecodesEscapeSequences) {
   EXPECT_EQ(decode_key("\x1b"), (Key{KeyType::Escape, 0}));
 }
 
+TEST(TuiKeys, DecodesExtendedKeys) {
+  EXPECT_EQ(decode_key(std::string(1, '\x01')), (Key{KeyType::CtrlA, 0}));
+  EXPECT_EQ(decode_key(std::string(1, '\x05')), (Key{KeyType::CtrlE, 0}));
+  EXPECT_EQ(decode_key(std::string(1, '\x0b')), (Key{KeyType::CtrlK, 0}));
+  EXPECT_EQ(decode_key(std::string(1, '\x15')), (Key{KeyType::CtrlU, 0}));
+  EXPECT_EQ(decode_key(std::string(1, '\x17')), (Key{KeyType::CtrlW, 0}));
+  EXPECT_EQ(decode_key("\x1b[5~"), (Key{KeyType::PageUp, 0}));
+  EXPECT_EQ(decode_key("\x1b[6~"), (Key{KeyType::PageDown, 0}));
+  EXPECT_EQ(decode_key("\x1b[1;5D"), (Key{KeyType::WordLeft, 0}));
+  EXPECT_EQ(decode_key("\x1b"
+                       "b"),
+            (Key{KeyType::WordLeft, 0}));
+  EXPECT_EQ(decode_key("\x1b[1;5C"), (Key{KeyType::WordRight, 0}));
+  EXPECT_EQ(decode_key("\x1b"
+                       "f"),
+            (Key{KeyType::WordRight, 0}));
+  EXPECT_EQ(decode_key("\x1b\x7f"), (Key{KeyType::CtrlW, 0}));
+  EXPECT_EQ(decode_key("\x1b"
+                       "d"),
+            (Key{KeyType::DeleteWordForward, 0}));
+}
+
 // --- Line editor -------------------------------------------------------------
 
 TEST(LineEditor, InsertsAndMoves) {
@@ -57,6 +79,60 @@ TEST(LineEditor, InsertsAndMoves) {
   editor.move_end();
   editor.backspace();
   EXPECT_EQ(editor.text(), "bX");
+}
+
+TEST(LineEditor, WordMovements) {
+  LineEditor editor;
+  editor.set_text("hello  world  foo");
+  EXPECT_EQ(editor.cursor(), 17U);
+
+  editor.move_word_left();
+  EXPECT_EQ(editor.cursor(), 14U);  // at 'f' of "foo"
+  editor.move_word_left();
+  EXPECT_EQ(editor.cursor(), 7U);  // at 'w' of "world"
+  editor.move_word_left();
+  EXPECT_EQ(editor.cursor(), 0U);  // at 'h' of "hello"
+  editor.move_word_left();
+  EXPECT_EQ(editor.cursor(), 0U);
+
+  editor.move_word_right();
+  EXPECT_EQ(editor.cursor(), 5U);  // past "hello"
+  editor.move_word_right();
+  EXPECT_EQ(editor.cursor(), 12U);  // past "world"
+  editor.move_word_right();
+  EXPECT_EQ(editor.cursor(), 17U);  // past "foo"
+}
+
+TEST(LineEditor, WordDeletions) {
+  LineEditor editor;
+  editor.set_text("hello world foo");
+  editor.delete_word_back();
+  EXPECT_EQ(editor.text(), "hello world ");
+  EXPECT_EQ(editor.cursor(), 12U);
+
+  editor.set_text("one two three");
+  editor.move_home();
+  editor.delete_word_forward();
+  EXPECT_EQ(editor.text(), " two three");
+  EXPECT_EQ(editor.cursor(), 0U);
+}
+
+TEST(LineEditor, LineKills) {
+  LineEditor editor;
+  editor.set_text("hello world");
+  editor.move_home();
+  editor.move_right();
+  editor.move_right();  // cursor at 2 ("he|llo world")
+  editor.kill_to_end();
+  EXPECT_EQ(editor.text(), "he");
+  EXPECT_EQ(editor.cursor(), 2U);
+
+  editor.set_text("first second");
+  editor.move_home();
+  editor.move_word_right();  // cursor past "first" (5)
+  editor.kill_to_start();
+  EXPECT_EQ(editor.text(), " second");
+  EXPECT_EQ(editor.cursor(), 0U);
 }
 
 TEST(LineEditor, HistoryRecallAndDraft) {
@@ -143,6 +219,22 @@ TEST(TuiRender, ScrollsToBottom) {
   EXPECT_EQ(frame.lines[3].substr(0, 5), "line9");
 }
 
+TEST(TuiRender, ScrollsUpWithOffset) {
+  TuiView view;
+  view.title = "t";
+  for (int i = 0; i < 10; ++i) {
+    view.transcript.push_back("line" + std::to_string(i));
+  }
+  view.scroll_offset = 2;                         // Scrolled up by 2 lines
+  const Frame frame = render_frame(view, 20, 6);  // 3 content rows
+  // At scroll_offset = 2, content should show line5..line7 instead of line7..line9.
+  EXPECT_EQ(frame.lines[1].substr(0, 5), "line5");
+  EXPECT_EQ(frame.lines[2].substr(0, 5), "line6");
+  EXPECT_EQ(frame.lines[3].substr(0, 5), "line7");
+  // Status line should indicate scroll position.
+  EXPECT_NE(frame.lines[4].find("↑ 2 lines"), std::string::npos);
+}
+
 TEST(TuiRender, ShowsStreamingText) {
   TuiView view;
   view.title = "t";
@@ -186,6 +278,21 @@ TEST(TuiSettings, NextValueCycles) {
   EXPECT_EQ(next_value(text_setting), "keep");
 }
 
+TEST(TuiSettings, PrevValueCycles) {
+  Setting boolean_setting{"x", "B", "true", SettingKind::Boolean, {}, {}};
+  EXPECT_EQ(prev_value(boolean_setting), "false");
+  boolean_setting.value = "false";
+  EXPECT_EQ(prev_value(boolean_setting), "true");
+
+  Setting enum_setting{"x", "E", "b", SettingKind::Enum, {"a", "b", "c"}, {}};
+  EXPECT_EQ(prev_value(enum_setting), "a");
+  enum_setting.value = "a";
+  EXPECT_EQ(prev_value(enum_setting), "c");
+
+  Setting text_setting{"x", "T", "keep", SettingKind::Text, {}, {}};
+  EXPECT_EQ(prev_value(text_setting), "keep");
+}
+
 TEST(TuiRender, OptionsOverlayListsSettings) {
   TuiView view;
   view.title = "t";
@@ -226,6 +333,20 @@ TEST(TuiRender, PickerListsModelsAndHighlights) {
   EXPECT_NE(frame.lines[1].find("m1"), std::string::npos);
   EXPECT_NE(frame.lines[2].find("> m2"), std::string::npos);
   EXPECT_NE(frame.lines[4].find("Model - openai"), std::string::npos);
+}
+
+TEST(TuiRender, PickerSupportsFiltering) {
+  TuiView view;
+  view.title = "t";
+  view.picker_open = true;
+  view.picker_items = {"gpt-4o-mini"};
+  view.picker_selected = 0;
+  view.picker_title = "Model - openai";
+  view.picker_filter = "mini";
+
+  const Frame frame = render_frame(view, 40, 6);
+  EXPECT_NE(frame.lines[4].find("[filter: mini]"), std::string::npos);
+  EXPECT_NE(frame.lines[1].find("> gpt-4o-mini"), std::string::npos);
 }
 
 TEST(TuiRender, DiffLinesAreStyled) {

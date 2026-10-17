@@ -18,13 +18,23 @@ enum class KeyType {
   Down,
   Home,
   End,
+  PageUp,
+  PageDown,
   Tab,
   Escape,
+  CtrlA,
   CtrlC,
   CtrlD,
+  CtrlE,
+  CtrlK,
   CtrlL,
   CtrlO,
   CtrlS,
+  CtrlU,
+  CtrlW,
+  WordLeft,
+  WordRight,
+  DeleteWordForward,
   Unknown,
 };
 
@@ -54,16 +64,26 @@ struct Key {
         return {KeyType::Backspace, 0};
       case '\t':
         return {KeyType::Tab, 0};
+      case 0x01:
+        return {KeyType::CtrlA, 0};
       case 0x03:
         return {KeyType::CtrlC, 0};
       case 0x04:
         return {KeyType::CtrlD, 0};
+      case 0x05:
+        return {KeyType::CtrlE, 0};
+      case 0x0b:
+        return {KeyType::CtrlK, 0};
       case 0x0c:
         return {KeyType::CtrlL, 0};
       case 0x0f:
         return {KeyType::CtrlO, 0};
       case 0x13:
         return {KeyType::CtrlS, 0};
+      case 0x15:
+        return {KeyType::CtrlU, 0};
+      case 0x17:
+        return {KeyType::CtrlW, 0};
       case 0x1b:
         return {KeyType::Escape, 0};
       default:
@@ -89,14 +109,40 @@ struct Key {
   if (raw == "\x1b[D" || raw == "\x1bOD") {
     return {KeyType::Left, 0};
   }
-  if (raw == "\x1b[H" || raw == "\x1bOH" || raw == "\x1b[1~") {
+  if (raw == "\x1b[H" || raw == "\x1bOH" || raw == "\x1b[1~" || raw == "\x1b[7~") {
     return {KeyType::Home, 0};
   }
-  if (raw == "\x1b[F" || raw == "\x1bOF" || raw == "\x1b[4~") {
+  if (raw == "\x1b[F" || raw == "\x1bOF" || raw == "\x1b[4~" || raw == "\x1b[8~") {
     return {KeyType::End, 0};
   }
   if (raw == "\x1b[3~") {
     return {KeyType::Delete, 0};
+  }
+  if (raw == "\x1b[5~" || raw == "\x1b[5;2~" || raw == "\x1b[5;5~") {
+    return {KeyType::PageUp, 0};
+  }
+  if (raw == "\x1b[6~" || raw == "\x1b[6;2~" || raw == "\x1b[6;5~") {
+    return {KeyType::PageDown, 0};
+  }
+  if (raw == "\x1b[1;5D" || raw == "\x1b[5D" || raw == "\x1b[1;3D" ||
+      raw ==
+          "\x1b"
+          "b") {
+    return {KeyType::WordLeft, 0};
+  }
+  if (raw == "\x1b[1;5C" || raw == "\x1b[5C" || raw == "\x1b[1;3C" ||
+      raw ==
+          "\x1b"
+          "f") {
+    return {KeyType::WordRight, 0};
+  }
+  if (raw == "\x1b\x7f" || raw == "\x1b\b") {
+    return {KeyType::CtrlW, 0};
+  }
+  if (raw ==
+      "\x1b"
+      "d") {
+    return {KeyType::DeleteWordForward, 0};
   }
   if (raw == "\x1b") {
     return {KeyType::Escape, 0};

@@ -30,6 +30,12 @@ using nlohmann::json;
 /// Append a human-readable rendering of a message to `lines`. Tool results that
 /// carry a `diff` field are rendered as a colourised diff.
 void append_message(std::vector<StyledLine>& lines, const agent::Message& message) {
+  LineStyle role_style = LineStyle::Plain;
+  if (message.role == agent::Role::User) {
+    role_style = LineStyle::User;
+  } else if (message.role == agent::Role::Assistant) {
+    role_style = LineStyle::Assistant;
+  }
   std::string line = std::string(agent::to_string(message.role)) + ": ";
   const std::string text = message.text();
   if (!text.empty()) {
@@ -38,7 +44,7 @@ void append_message(std::vector<StyledLine>& lines, const agent::Message& messag
   for (const auto& call : message.tool_calls()) {
     line += "[tool " + call.name + " " + call.arguments.dump() + "]";
   }
-  lines.emplace_back(std::move(line));
+  lines.emplace_back(std::move(line), role_style);
 
   for (const auto& part : message.parts) {
     if (part.kind != agent::Part::Kind::ToolResult) {
@@ -56,7 +62,8 @@ void append_message(std::vector<StyledLine>& lines, const agent::Message& messag
       }
     } else {
       lines.emplace_back("[result " + part.tool_name + " " + part.result.dump() +
-                         (part.is_error ? " ERROR" : "") + "]");
+                             (part.is_error ? " ERROR" : "") + "]",
+                         part.is_error ? LineStyle::Error : LineStyle::Tool);
     }
   }
 }
@@ -522,11 +529,13 @@ class LocalBackend final : public Backend {
 
     auto result = client_.continue_session(*provider_, session_id_, prompt, config, cancellation);
     if (!result) {
-      lines.push_back("error: " + result.error().message());
+      lines.emplace_back("error: " + result.error().message(), LineStyle::Error);
       return lines;
     }
-    lines.push_back("· " + std::string(agent::to_string(result->state)) + "  (steps " +
-                    std::to_string(result->steps) + ")");
+    const bool completed = result->state == agent::AgentState::Done;
+    lines.emplace_back("· " + std::string(agent::to_string(result->state)) + "  (steps " +
+                           std::to_string(result->steps) + ")",
+                       completed ? LineStyle::Success : LineStyle::Dim);
     for (std::size_t i = shown_; i < result->transcript.size(); ++i) {
       append_message(lines, result->transcript[i]);
     }
@@ -737,11 +746,13 @@ class RemoteBackend final : public Backend {
 
     std::vector<StyledLine> lines;
     if (!result) {
-      lines.push_back("error: " + result.error().message());
+      lines.emplace_back("error: " + result.error().message(), LineStyle::Error);
       return lines;
     }
-    lines.push_back("· " + result->value("state", std::string{}) + "  (steps " +
-                    std::to_string(result->value("steps", 0)) + ")");
+    const bool completed = result->value("state", std::string{}) == "completed";
+    lines.emplace_back("· " + result->value("state", std::string{}) + "  (steps " +
+                           std::to_string(result->value("steps", 0)) + ")",
+                       completed ? LineStyle::Success : LineStyle::Dim);
     const json transcript = result->value("transcript", json::array());
     for (std::size_t i = shown_; i < transcript.size(); ++i) {
       const auto& message = transcript[i];
@@ -751,7 +762,14 @@ class RemoteBackend final : public Backend {
           text += part.value("text", std::string{});
         }
       }
-      lines.push_back(message.value("role", std::string{}) + ": " + text);
+      const std::string role = message.value("role", std::string{});
+      LineStyle style = LineStyle::Plain;
+      if (role == "user") {
+        style = LineStyle::User;
+      } else if (role == "assistant") {
+        style = LineStyle::Assistant;
+      }
+      lines.emplace_back(role + ": " + text, style);
     }
     shown_ = transcript.size();
     return lines;
