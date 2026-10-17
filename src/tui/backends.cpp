@@ -358,6 +358,49 @@ class LocalBackend final : public Backend {
     return format_todo_lines(result->output.value("todos", json::array()));
   }
 
+  [[nodiscard]] std::vector<std::string> list_sessions() override {
+    auto store = client_.session_store();
+    if (store == nullptr) {
+      return {"(session store unavailable)"};
+    }
+    auto sessions = store->list_sessions();
+    if (!sessions) {
+      return {"error: " + sessions.error().message()};
+    }
+    if (sessions->empty()) {
+      return {"(no sessions yet)"};
+    }
+    std::vector<std::string> lines;
+    lines.push_back("sessions (newest first) — /sessions <id> to resume:");
+    for (const auto& session : *sessions) {
+      std::string line = "  " + session.id;
+      if (session.id == session_id_) {
+        line += "  *current";
+      }
+      line += "  " + std::to_string(session.message_count) + " msg";
+      if (session.metadata.is_object()) {
+        if (const auto model = session.metadata.value("model", std::string{}); !model.empty()) {
+          line += "  " + model;
+        }
+      }
+      lines.push_back(std::move(line));
+    }
+    return lines;
+  }
+
+  std::string select_session(const std::string& id) override {
+    auto store = client_.session_store();
+    if (store == nullptr) {
+      return "session store unavailable";
+    }
+    if (!id.empty() && !store->has_session(id)) {
+      return "unknown session: " + id;
+    }
+    session_id_ = id;
+    shown_ = 0;
+    return {};
+  }
+
   [[nodiscard]] std::vector<Setting> settings() override {
     std::vector<Setting> catalog = local_catalog();
     for (auto& setting : catalog) {
@@ -578,6 +621,41 @@ class RemoteBackend final : public Backend {
 
   [[nodiscard]] std::vector<std::string> list_todos() override {
     return {"(todos are managed by the server)"};
+  }
+
+  [[nodiscard]] std::vector<std::string> list_sessions() override {
+    auto sessions = client_.list_sessions();
+    if (!sessions) {
+      return {"error: " + sessions.error().message()};
+    }
+    const json arr = sessions->value("sessions", json::array());
+    if (arr.empty()) {
+      return {"(no sessions yet)"};
+    }
+    std::vector<std::string> lines;
+    lines.push_back("sessions (newest first) — /sessions <id> to resume:");
+    for (const auto& session : arr) {
+      const std::string id = session.value("id", std::string{});
+      std::string line = "  " + id;
+      if (id == session_id_) {
+        line += "  *current";
+      }
+      line += "  " + std::to_string(session.value("message_count", 0)) + " msg";
+      const json meta = session.value("metadata", json::object());
+      if (meta.is_object()) {
+        if (const auto model = meta.value("model", std::string{}); !model.empty()) {
+          line += "  " + model;
+        }
+      }
+      lines.push_back(std::move(line));
+    }
+    return lines;
+  }
+
+  std::string select_session(const std::string& id) override {
+    session_id_ = id;
+    shown_ = 0;
+    return {};
   }
 
   [[nodiscard]] std::vector<Setting> settings() override {

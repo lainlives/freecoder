@@ -23,11 +23,21 @@
 
 namespace freecoder::sdk {
 
+/// The default on-disk session database: `~/.freecoder/sessions.db`.
+///
+/// Honors `$HOME`; falls back to `.freecoder/sessions.db` under the current
+/// directory when `HOME` is unset.
+[[nodiscard]] std::filesystem::path default_session_db_path();
+
 /// Construction options for a `Client`.
 struct ClientOptions {
   std::filesystem::path project_root = std::filesystem::current_path();
   std::optional<std::filesystem::path> plugin_dir{};
-  std::optional<std::filesystem::path> session_db{};  ///< SQLite session file.
+  std::optional<std::filesystem::path> session_db{};  ///< Override the session database file.
+  /// Persist sessions to disk. When true (the default) sessions are recorded to
+  /// `session_db` if set, otherwise to `~/.freecoder/sessions.db`. Set false for
+  /// ephemeral, in-memory sessions.
+  bool persist_sessions = true;
   bool load_plugins = true;
   core::Log::Level log_level = core::Log::Level::Info;
 };

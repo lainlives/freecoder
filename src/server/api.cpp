@@ -176,6 +176,25 @@ Router make_router(ApiContext context) {
     return Response::json(200, json{{"output", result->output}, {"truncated", result->truncated}});
   });
 
+  router.get("/v1/sessions", [client](const Request&) {
+    if (auto status = client->ensure_session_store(); !status) {
+      return Response::json(status_for(status.error().code()), error_json(status.error()));
+    }
+    auto sessions = client->session_store()->list_sessions();
+    if (!sessions) {
+      return Response::json(status_for(sessions.error().code()), error_json(sessions.error()));
+    }
+    json out = json::array();
+    for (const auto& session : *sessions) {
+      out.push_back(json{{"id", session.id},
+                         {"metadata", session.metadata},
+                         {"created_at_ms", session.created_at_ms},
+                         {"updated_at_ms", session.updated_at_ms},
+                         {"message_count", session.message_count}});
+    }
+    return Response::json(200, json{{"sessions", std::move(out)}});
+  });
+
   router.post("/v1/sessions", [client](const Request& request) {
     if (auto status = client->ensure_session_store(); !status) {
       return Response::json(status_for(status.error().code()), error_json(status.error()));

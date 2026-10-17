@@ -272,7 +272,8 @@ class CapturingModel final : public ModelProvider {
 };
 
 TEST(Session, ContinuesAcrossTurns) {
-  auto created = sdk::Client::create(sdk::ClientOptions{.load_plugins = false});
+  auto created =
+      sdk::Client::create(sdk::ClientOptions{.persist_sessions = false, .load_plugins = false});
   ASSERT_TRUE(created.has_value());
   auto client = std::move(*created);
   (void)client->start();

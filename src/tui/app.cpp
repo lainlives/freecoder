@@ -1,5 +1,4 @@
 #include "freecoder/tui/app.hpp"
-#include "freecoder/agent/context_window.hpp"
 
 #include <atomic>
 #include <iostream>
@@ -10,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "freecoder/agent/context_window.hpp"
 #include "freecoder/tui/keys.hpp"
 #include "freecoder/tui/line_editor.hpp"
 #include "freecoder/tui/render.hpp"
@@ -199,13 +199,23 @@ struct TuiApp::Impl {
     stream >> cmd;
     if (cmd == "/help") {
       transcript.push_back(
-          "commands: /help /tools /models /todos /config /clear /quit  (Esc x2 to cancel)");
+          "commands: /help /tools /models /todos /sessions /config /clear /quit  (Esc x2 to "
+          "cancel)");
     } else if (cmd == "/tools") {
       append_lines(backend->list_tools());
     } else if (cmd == "/models") {
       append_lines(backend->list_models());
     } else if (cmd == "/todos") {
       append_lines(backend->list_todos());
+    } else if (cmd == "/sessions") {
+      std::string id;
+      stream >> id;
+      if (id.empty()) {
+        append_lines(backend->list_sessions());
+      } else {
+        const std::string error = backend->select_session(id);
+        status = error.empty() ? "session = " + id : error;
+      }
     } else if (cmd == "/config" || cmd == "/settings") {
       open_options();
     } else if (cmd == "/clear") {

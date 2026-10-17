@@ -181,6 +181,19 @@ Configuration is layered; later sources win:
 export FREECODER__SERVER__PORT=9090   # overrides the file value
 ```
 
+## Sessions
+
+Conversations are recorded to SQLite by default at **`~/.freecoder/sessions.db`**
+(the directory is created on demand). Sessions persist across runs and can be
+resumed with `--session <id>`.
+
+- `freecoder sessions` — list recorded sessions (newest first).
+- `/sessions` in the TUI — list sessions; `/sessions <id>` resumes one.
+- `--session-db PATH` — override the database location.
+- `--session ID` — continue an existing session.
+- Set `"session": { "persist": false }` (or build without SQLite) to keep
+  sessions in memory only.
+
 ## GitHub integration
 
 An optional GitHub App integration authenticates with the OAuth **device flow**

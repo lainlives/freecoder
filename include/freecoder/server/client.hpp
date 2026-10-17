@@ -28,6 +28,7 @@ class Client {
                                                        core::CancellationToken cancellation = {});
   [[nodiscard]] core::Result<nlohmann::json> create_session(
       const nlohmann::json& metadata = nlohmann::json::object());
+  [[nodiscard]] core::Result<nlohmann::json> list_sessions();
   [[nodiscard]] core::Result<nlohmann::json> session_messages(std::string_view id);
   [[nodiscard]] core::Result<nlohmann::json> session_events(std::string_view id);
 

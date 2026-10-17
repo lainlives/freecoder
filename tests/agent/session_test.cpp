@@ -141,5 +141,72 @@ TEST(SessionStore, SQLitePersistsAcrossReopen) {
   fs::remove(path.string() + "-shm", ec);
 }
 
+TEST(SessionStore, InMemoryListSessions) {
+  auto store = SessionStore::in_memory();
+  auto first = store->create_session({{"title", "first"}});
+  auto second = store->create_session({{"title", "second"}});
+  ASSERT_TRUE(first.has_value());
+  ASSERT_TRUE(second.has_value());
+
+  auto messages_first = store->messages(*first);
+  ASSERT_TRUE(messages_first.has_value());
+  auto msg = Message::text_message(Role::User, "hi");
+  msg.id = make_id("msg");
+  ASSERT_TRUE(store->append(*first, msg).has_value());
+
+  auto sessions = store->list_sessions();
+  ASSERT_TRUE(sessions.has_value());
+  ASSERT_EQ(sessions->size(), 2U);
+
+  // The session with a message has the most recent activity and sorts first.
+  EXPECT_EQ(sessions->front().id, *first);
+  EXPECT_EQ(sessions->front().message_count, 1U);
+  EXPECT_TRUE(sessions->front().metadata.contains("title"));
+
+  // An empty list is a valid result.
+  auto empty = SessionStore::in_memory();
+  auto none = empty->list_sessions();
+  ASSERT_TRUE(none.has_value());
+  EXPECT_TRUE(none->empty());
+}
+
+TEST(SessionStore, ListSessionsRespectsLimit) {
+  auto store = SessionStore::in_memory();
+  for (int i = 0; i < 3; ++i) {
+    ASSERT_TRUE(store->create_session({{"n", i}}).has_value());
+  }
+  auto sessions = store->list_sessions(2);
+  ASSERT_TRUE(sessions.has_value());
+  EXPECT_EQ(sessions->size(), 2U);
+}
+
+TEST(SessionStore, SQLiteListSessions) {
+  namespace fs = std::filesystem;
+  const fs::path path = fs::temp_directory_path() / ("freecoder-test-" + make_id("db") + ".sqlite");
+  std::error_code ec;
+  fs::remove(path, ec);
+
+  auto store = SessionStore::open(path);
+  if (!store.has_value()) {
+    GTEST_SKIP() << "SQLite not available: " << store.error().message();
+  }
+  auto created = (*store)->create_session({{"title", "listed"}});
+  ASSERT_TRUE(created.has_value());
+  auto msg = Message::text_message(Role::User, "hello");
+  msg.id = make_id("msg");
+  ASSERT_TRUE((*store)->append(*created, msg).has_value());
+
+  auto sessions = (*store)->list_sessions();
+  ASSERT_TRUE(sessions.has_value());
+  ASSERT_EQ(sessions->size(), 1U);
+  EXPECT_EQ(sessions->front().id, *created);
+  EXPECT_EQ(sessions->front().message_count, 1U);
+  EXPECT_EQ(sessions->front().metadata.at("title"), "listed");
+
+  fs::remove(path, ec);
+  fs::remove(path.string() + "-wal", ec);
+  fs::remove(path.string() + "-shm", ec);
+}
+
 }  // namespace
 }  // namespace freecoder::agent

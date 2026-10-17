@@ -32,7 +32,8 @@ namespace {
 }
 
 TEST(TuiBackend, LocalSettingsExposeProviderAndSampling) {
-  auto created = sdk::Client::create(sdk::ClientOptions{.load_plugins = false});
+  auto created =
+      sdk::Client::create(sdk::ClientOptions{.persist_sessions = false, .load_plugins = false});
   ASSERT_TRUE(created.has_value()) << created.error().message();
   auto client = std::move(*created);
 
@@ -52,7 +53,8 @@ TEST(TuiBackend, LocalSettingsExposeProviderAndSampling) {
 }
 
 TEST(TuiBackend, SetSettingMergesConfigAndRebuildsProvider) {
-  auto created = sdk::Client::create(sdk::ClientOptions{.load_plugins = false});
+  auto created =
+      sdk::Client::create(sdk::ClientOptions{.persist_sessions = false, .load_plugins = false});
   ASSERT_TRUE(created.has_value()) << created.error().message();
   auto client = std::move(*created);
 
@@ -81,7 +83,8 @@ TEST(TuiBackend, SetSettingMergesConfigAndRebuildsProvider) {
 }
 
 TEST(TuiBackend, SelectingOpenRouterSetsEndpoint) {
-  auto created = sdk::Client::create(sdk::ClientOptions{.load_plugins = false});
+  auto created =
+      sdk::Client::create(sdk::ClientOptions{.persist_sessions = false, .load_plugins = false});
   ASSERT_TRUE(created.has_value()) << created.error().message();
   auto client = std::move(*created);
 
@@ -95,7 +98,8 @@ TEST(TuiBackend, SelectingOpenRouterSetsEndpoint) {
 }
 
 TEST(TuiBackend, ListProviderModelsUsesSource) {
-  auto created = sdk::Client::create(sdk::ClientOptions{.load_plugins = false});
+  auto created =
+      sdk::Client::create(sdk::ClientOptions{.persist_sessions = false, .load_plugins = false});
   ASSERT_TRUE(created.has_value()) << created.error().message();
   auto client = std::move(*created);
   client->merge_config(
@@ -117,8 +121,8 @@ TEST(TuiBackend, SaveSettingsPersistsChangedKeysWithoutSecrets) {
                    ("freecoder-tui-persist-" + std::to_string(::getpid()));
   std::filesystem::create_directories(dir);
   {
-    auto created =
-        sdk::Client::create(sdk::ClientOptions{.project_root = dir, .load_plugins = false});
+    auto created = sdk::Client::create(
+        sdk::ClientOptions{.project_root = dir, .persist_sessions = false, .load_plugins = false});
     ASSERT_TRUE(created.has_value()) << created.error().message();
     auto client = std::move(*created);
 
@@ -144,7 +148,8 @@ TEST(TuiBackend, SaveSettingsPersistsChangedKeysWithoutSecrets) {
 }
 
 TEST(TuiBackend, DescribeReflectsConfiguredProvider) {
-  auto created = sdk::Client::create(sdk::ClientOptions{.load_plugins = false});
+  auto created =
+      sdk::Client::create(sdk::ClientOptions{.persist_sessions = false, .load_plugins = false});
   ASSERT_TRUE(created.has_value()) << created.error().message();
   auto client = std::move(*created);
 
@@ -162,7 +167,8 @@ TEST(TuiBackend, DescribeReflectsConfiguredProvider) {
 }
 
 TEST(TuiBackend, RejectsUnknownKeyAndBadValues) {
-  auto created = sdk::Client::create(sdk::ClientOptions{.load_plugins = false});
+  auto created =
+      sdk::Client::create(sdk::ClientOptions{.persist_sessions = false, .load_plugins = false});
   ASSERT_TRUE(created.has_value()) << created.error().message();
   auto client = std::move(*created);
 
@@ -175,7 +181,8 @@ TEST(TuiBackend, RejectsUnknownKeyAndBadValues) {
 }
 
 TEST(TuiBackend, ListsTodosFromTodoStore) {
-  auto created = sdk::Client::create(sdk::ClientOptions{.load_plugins = false});
+  auto created =
+      sdk::Client::create(sdk::ClientOptions{.persist_sessions = false, .load_plugins = false});
   ASSERT_TRUE(created.has_value()) << created.error().message();
   auto client = std::move(*created);
   ASSERT_TRUE(plugin::register_todo_tools(client->tools()).has_value());

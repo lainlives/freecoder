@@ -126,6 +126,10 @@ core::Result<json> Client::create_session(const json& metadata) {
   return request("POST", "/v1/sessions", &body);
 }
 
+core::Result<json> Client::list_sessions() {
+  return request("GET", "/v1/sessions", nullptr);
+}
+
 core::Result<json> Client::session_messages(std::string_view id) {
   return request("GET", "/v1/sessions/" + std::string(id) + "/messages", nullptr);
 }

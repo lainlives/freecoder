@@ -24,6 +24,14 @@ class Backend {
   [[nodiscard]] virtual std::vector<std::string> list_models() = 0;
   [[nodiscard]] virtual std::vector<std::string> list_todos() = 0;
 
+  /// Human-readable list of recent sessions, most recently active first, for
+  /// the `/sessions` command.
+  [[nodiscard]] virtual std::vector<std::string> list_sessions() = 0;
+
+  /// Make `id` the active session (empty clears it, starting a fresh one on the
+  /// next turn). Returns an empty string on success, or a human-readable error.
+  virtual std::string select_session(const std::string& id) = 0;
+
   /// Settings exposed by the options menu (`/config`).
   [[nodiscard]] virtual std::vector<Setting> settings() = 0;
 

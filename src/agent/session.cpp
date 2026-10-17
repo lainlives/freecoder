@@ -1,5 +1,6 @@
 #include "freecoder/agent/session.hpp"
 
+#include <algorithm>
 #include <chrono>
 #include <mutex>
 #include <string>
@@ -73,6 +74,7 @@ struct SessionStore::Impl {
 
   // In-memory backend (used when SQLite is unavailable, or for in_memory()).
   std::unordered_map<std::string, nlohmann::json> mem_sessions;
+  std::unordered_map<std::string, std::int64_t> mem_created;
   std::unordered_map<std::string, std::vector<Message>> mem_messages;
   std::unordered_map<std::string, std::vector<core::Event>> mem_events;
   std::unordered_map<std::string, std::int64_t> mem_msg_seq;
@@ -153,6 +155,7 @@ core::Result<std::string> SessionStore::create_session(nlohmann::json metadata) 
   }
 #endif
   impl_->mem_sessions.emplace(id, std::move(metadata));
+  impl_->mem_created.emplace(id, created);
   impl_->mem_messages.emplace(id, std::vector<Message>{});
   impl_->mem_events.emplace(id, std::vector<core::Event>{});
   return id;
@@ -178,6 +181,13 @@ bool SessionStore::has_session(const std::string& session_id) const {
 
 core::Status SessionStore::append(const std::string& session_id, const Message& message) {
   std::lock_guard lock(impl_->mutex);
+
+  // Stamp messages that arrive without a timestamp so ordering is meaningful.
+  Message stored = message;
+  if (stored.created_at_ms == 0) {
+    stored.created_at_ms = now_ms();
+  }
+
 #if defined(FREECODER_HAVE_SQLITE)
   if (impl_->db != nullptr) {
     sqlite3_stmt* stmt = nullptr;
@@ -188,14 +198,14 @@ core::Status SessionStore::append(const std::string& session_id, const Message& 
     if (sqlite3_prepare_v2(impl_->db, sql, -1, &stmt, nullptr) != SQLITE_OK) {
       return core::fail(core::ErrorCode::Internal, sqlite3_errmsg(impl_->db));
     }
-    const std::string data = nlohmann::json(message).dump();
-    const std::string role(to_string(message.role));
-    sqlite3_bind_text(stmt, 1, message.id.c_str(), -1, SQLITE_TRANSIENT);
+    const std::string data = nlohmann::json(stored).dump();
+    const std::string role(to_string(stored.role));
+    sqlite3_bind_text(stmt, 1, stored.id.c_str(), -1, SQLITE_TRANSIENT);
     sqlite3_bind_text(stmt, 2, session_id.c_str(), -1, SQLITE_TRANSIENT);
     sqlite3_bind_text(stmt, 3, session_id.c_str(), -1, SQLITE_TRANSIENT);
     sqlite3_bind_text(stmt, 4, role.c_str(), -1, SQLITE_TRANSIENT);
     sqlite3_bind_text(stmt, 5, data.c_str(), -1, SQLITE_TRANSIENT);
-    sqlite3_bind_int64(stmt, 6, message.created_at_ms);
+    sqlite3_bind_int64(stmt, 6, stored.created_at_ms);
     const int rc = sqlite3_step(stmt);
     sqlite3_finalize(stmt);
     if (rc != SQLITE_DONE) {
@@ -208,7 +218,7 @@ core::Status SessionStore::append(const std::string& session_id, const Message& 
   if (it == impl_->mem_messages.end()) {
     return core::fail(core::ErrorCode::NotFound, "unknown session: " + session_id);
   }
-  it->second.push_back(message);
+  it->second.push_back(std::move(stored));
   impl_->mem_msg_seq[session_id] += 1;
   return {};
 }
@@ -255,6 +265,82 @@ core::Result<std::vector<Message>> SessionStore::messages(const std::string& ses
 std::size_t SessionStore::message_count(const std::string& session_id) const {
   auto result = messages(session_id);
   return result ? result->size() : 0;
+}
+
+core::Result<std::vector<SessionInfo>> SessionStore::list_sessions(std::size_t limit) const {
+  std::lock_guard lock(impl_->mutex);
+  std::vector<SessionInfo> out;
+
+#if defined(FREECODER_HAVE_SQLITE)
+  if (impl_->db != nullptr) {
+    sqlite3_stmt* stmt = nullptr;
+    const char* sql =
+        "SELECT s.id, s.metadata, s.created_at_ms,"
+        "       (SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id) AS msg_count,"
+        "       COALESCE((SELECT MAX(m.created_at_ms) FROM messages m WHERE m.session_id = s.id),"
+        "                s.created_at_ms) AS updated"
+        "  FROM sessions s"
+        " ORDER BY updated DESC, msg_count DESC, s.created_at_ms DESC"
+        " LIMIT ?;";
+    if (sqlite3_prepare_v2(impl_->db, sql, -1, &stmt, nullptr) != SQLITE_OK) {
+      return core::fail(core::ErrorCode::Internal, sqlite3_errmsg(impl_->db));
+    }
+    sqlite3_bind_int64(stmt, 1, static_cast<sqlite3_int64>(limit));
+    int rc = SQLITE_OK;
+    while ((rc = sqlite3_step(stmt)) == SQLITE_ROW) {
+      SessionInfo info;
+      const auto* id = sqlite3_column_text(stmt, 0);
+      const auto* meta = sqlite3_column_text(stmt, 1);
+      info.id = id != nullptr ? reinterpret_cast<const char*>(id) : "";
+      if (meta != nullptr) {
+        try {
+          info.metadata = nlohmann::json::parse(reinterpret_cast<const char*>(meta));
+        } catch (const nlohmann::json::exception&) {
+          info.metadata = nlohmann::json::object();
+        }
+      }
+      info.created_at_ms = sqlite3_column_int64(stmt, 2);
+      info.message_count = static_cast<std::size_t>(sqlite3_column_int64(stmt, 3));
+      info.updated_at_ms = sqlite3_column_int64(stmt, 4);
+      out.push_back(std::move(info));
+    }
+    sqlite3_finalize(stmt);
+    if (rc != SQLITE_DONE) {
+      return core::fail(core::ErrorCode::Internal, sqlite3_errmsg(impl_->db));
+    }
+    return out;
+  }
+#endif
+
+  for (const auto& [id, metadata] : impl_->mem_sessions) {
+    SessionInfo info;
+    info.id = id;
+    info.metadata = metadata;
+    if (auto created = impl_->mem_created.find(id); created != impl_->mem_created.end()) {
+      info.created_at_ms = created->second;
+    }
+    info.updated_at_ms = info.created_at_ms;
+    if (auto messages_it = impl_->mem_messages.find(id); messages_it != impl_->mem_messages.end()) {
+      info.message_count = messages_it->second.size();
+      for (const auto& message : messages_it->second) {
+        info.updated_at_ms = std::max(info.updated_at_ms, message.created_at_ms);
+      }
+    }
+    out.push_back(std::move(info));
+  }
+  std::sort(out.begin(), out.end(), [](const SessionInfo& a, const SessionInfo& b) {
+    if (a.updated_at_ms != b.updated_at_ms) {
+      return a.updated_at_ms > b.updated_at_ms;
+    }
+    if (a.message_count != b.message_count) {
+      return a.message_count > b.message_count;
+    }
+    return a.created_at_ms > b.created_at_ms;
+  });
+  if (out.size() > limit) {
+    out.resize(limit);
+  }
+  return out;
 }
 
 core::Status SessionStore::append_event(const std::string& session_id, const core::Event& event) {

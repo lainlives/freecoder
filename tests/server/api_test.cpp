@@ -35,7 +35,8 @@ using nlohmann::json;
 class ApiFixture {
  public:
   explicit ApiFixture(agent::ModelCatalogue* catalogue = nullptr) : provider_("mock") {
-    auto created = sdk::Client::create(sdk::ClientOptions{.load_plugins = false});
+    auto created =
+        sdk::Client::create(sdk::ClientOptions{.persist_sessions = false, .load_plugins = false});
     client_ = std::move(*created);
     (void)client_->start();
     register_echo(client_->tools());
@@ -165,6 +166,28 @@ TEST(ServerApi, CreatesSession) {
   auto messages = fixture.api().session_messages(id);
   ASSERT_TRUE(messages.has_value());
   EXPECT_TRUE(messages->at("messages").empty());
+}
+
+TEST(ServerApi, ListsSessions) {
+  ApiFixture fixture;
+  auto first = fixture.api().create_session({{"title", "one"}});
+  ASSERT_TRUE(first.has_value()) << first.error().message();
+  const std::string id = first->at("id").get<std::string>();
+
+  auto sessions = fixture.api().list_sessions();
+  ASSERT_TRUE(sessions.has_value()) << sessions.error().message();
+  const auto& list = sessions->at("sessions");
+  ASSERT_FALSE(list.empty());
+
+  bool found = false;
+  for (const auto& session : list) {
+    if (session.at("id") == id) {
+      found = true;
+      EXPECT_EQ(session.at("metadata").at("title"), "one");
+      EXPECT_TRUE(session.contains("message_count"));
+    }
+  }
+  EXPECT_TRUE(found);
 }
 
 TEST(ServerApi, EventsStreamDeliversPublishedEvents) {

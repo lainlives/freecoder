@@ -27,6 +27,7 @@ add_executable(freecoder_tests
   tui/backend_test.cpp
   sdk/builtin_web_test.cpp
   sdk/builtin_task_test.cpp
+  sdk/client_test.cpp
   github/github_test.cpp
 )
 

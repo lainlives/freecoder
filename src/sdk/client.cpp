@@ -1,5 +1,7 @@
 #include "freecoder/sdk/client.hpp"
 
+#include <cstdlib>
+#include <filesystem>
 #include <fstream>
 #include <memory>
 #include <sstream>
@@ -13,6 +15,13 @@
 #include "freecoder/version.hpp"
 
 namespace freecoder::sdk {
+
+std::filesystem::path default_session_db_path() {
+  if (const char* home = std::getenv("HOME"); home != nullptr && *home != '\0') {
+    return std::filesystem::path(home) / ".freecoder" / "sessions.db";
+  }
+  return std::filesystem::path(".freecoder") / "sessions.db";
+}
 
 Client::Client(ClientOptions options)
     : options_(std::move(options)),
@@ -252,15 +261,36 @@ core::Status Client::ensure_session_store() {
   if (session_) {
     return {};
   }
+  // An explicit --session-db always wins.
   if (options_.session_db) {
     auto store = agent::SessionStore::open(*options_.session_db);
     if (!store) {
       return std::unexpected(store.error());
     }
     session_ = std::move(*store);
-  } else {
-    session_ = agent::SessionStore::in_memory();
+    return {};
   }
+
+  // Otherwise persist by default under ~/.freecoder unless disabled.
+  bool persist = options_.persist_sessions;
+  if (auto value = config_.find("session.persist"); value && value->is_boolean()) {
+    persist = value->get<bool>();
+  }
+  if (persist) {
+    const std::filesystem::path path = default_session_db_path();
+    std::error_code ec;
+    std::filesystem::create_directories(path.parent_path(), ec);
+    if (auto store = agent::SessionStore::open(path); store) {
+      session_ = std::move(*store);
+      return {};
+    } else {
+      // Fall back to in-memory so a build without SQLite (or an unwritable
+      // home) still runs; an explicit --session-db still fails hard above.
+      core::Log::logger()->warn("session store unavailable at {}: {}; sessions will not persist",
+                                path.string(), store.error().message());
+    }
+  }
+  session_ = agent::SessionStore::in_memory();
   return {};
 }
 

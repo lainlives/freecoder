@@ -53,6 +53,7 @@ void print_usage(std::ostream& out) {
       << "  info                 Show version, config sources and tool count\n"
       << "  tools                List registered tools\n"
       << "  models [--live]      List models (--live pulls the OpenRouter catalogue)\n"
+      << "  sessions             List recorded sessions (newest first)\n"
       << "  call <id> [json]     Invoke a tool with a JSON input object\n"
       << "  agent <prompt>       Run the agent loop (mock model by default)\n"
       << "  events [topic]       Stream live events (server mode)\n"
@@ -73,7 +74,8 @@ void print_usage(std::ostream& out) {
       << "  --no-fallback        Disable automatic model fallbacks\n"
       << "  --live               Fetch the live OpenRouter model list (models command)\n"
       << "  --session ID         Continue an existing session (multi-turn)\n"
-      << "  --session-db PATH    SQLite file for persistent sessions\n";
+      << "  --session-db PATH    Override the session database (default: "
+         "~/.freecoder/sessions.db)\n";
 }
 
 /// A tiny built-in tool so the CLI is useful before any plugin is loaded.
@@ -135,6 +137,38 @@ int command_tools(freecoder::sdk::Client& client) {
     }
   }
   std::cout << "\n" << tools.size() << " tool(s).\n";
+  return EXIT_SUCCESS;
+}
+
+int command_sessions(freecoder::sdk::Client& client) {
+  if (auto status = client.ensure_session_store(); !status) {
+    std::cerr << "error: " << status.error().message() << "\n";
+    return EXIT_FAILURE;
+  }
+  auto store = client.session_store();
+  if (store == nullptr) {
+    std::cerr << "error: session store unavailable\n";
+    return EXIT_FAILURE;
+  }
+  auto sessions = store->list_sessions();
+  if (!sessions) {
+    std::cerr << "error: " << sessions.error().message() << "\n";
+    return EXIT_FAILURE;
+  }
+  if (sessions->empty()) {
+    std::cout << "No sessions recorded.\n";
+    return EXIT_SUCCESS;
+  }
+  for (const auto& session : *sessions) {
+    std::cout << session.id << "  " << session.message_count << " msg";
+    if (session.metadata.is_object()) {
+      if (const auto model = session.metadata.value("model", std::string{}); !model.empty()) {
+        std::cout << "  " << model;
+      }
+    }
+    std::cout << "\n";
+  }
+  std::cout << "\n" << sessions->size() << " session(s).\n";
   return EXIT_SUCCESS;
 }
 
@@ -919,6 +953,9 @@ int main(int argc, char** argv) {
     }
     if (first == "models") {
       return command_models(live_models);
+    }
+    if (first == "sessions") {
+      return command_sessions(*client);
     }
     if (first == "call") {
       return command_call(*client, rest);
