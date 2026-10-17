@@ -36,6 +36,7 @@ jobs:
         run: |
           echo "building for ${{ matrix.target }}"
           echo "ROCm Installation:"
+          git config --global --add safe.directory /__w/freecoder/freecoder
           hipconfig --full
           hipcc --version
           git submodule update --init --recursive
@@ -48,3 +49,8 @@ jobs:
             -DCMAKE_PREFIX_PATH=/opt/rocm \
             ..
           ninja
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: freecoder-rocm
+          path: build/out/
