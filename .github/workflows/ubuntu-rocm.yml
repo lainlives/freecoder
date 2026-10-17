@@ -3,7 +3,7 @@ name: ROCm CI
 on: [push, pull_request]
 
 jobs:
-  build-rocm-fedora-rawhide:
+  build-rocm-ubuntu-26.04:
     strategy:
       fail-fast: false
       matrix:
@@ -24,6 +24,7 @@ jobs:
         run: |
           echo "building for ${{ matrix.target }}"
           echo "ROCm Installation:"
+          git config --global --add safe.directory /__w/freecoder/freecoder
           hipconfig --full
           hipcc --version
           git submodule update --init --recursive
@@ -41,18 +42,7 @@ jobs:
 
             src_file=$(find / -type f -name "${lib}.so*" 2>/dev/null | head -n 1)
 
-            # Fallback: Recursively search directories in LD_LIBRARY_PATH
-            if [ -z "$src_file" ] && [ -n "$LD_LIBRARY_PATH" ]; then
-              IFS=':' read -ra ld_dirs <<< "$LD_LIBRARY_PATH"
-              for ld_dir in "${ld_dirs[@]}"; do
-                if [ -d "$ld_dir" ]; then
-                  src_file=$(find "$ld_dir" -type f -name "${lib}.so*" 2>/dev/null | head -n 1)
-                  [ -n "$src_file" ] && break
-                fi
-              done
-            fi
 
-            # 3. Copy file or warn
             if [ -n "$src_file" ]; then
               cp "$src_file" "out/lib/${lib}.so"
             else

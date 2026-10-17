@@ -1,0 +1,163 @@
+name: Generate Release binaries
+
+on:
+  release:
+    types: [created, released]
+
+jobs:
+  build-release-rocm-fedora-44:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ["gfx900", "gfx906", "gfx1010", "gfx1101", "gfx1030", "gfx1031", "gfx1100", "gfx1101", "gfx1051", "gfx1200", "gfx1201"]
+    runs-on: ubuntu-latest
+    container: lainlives/fedora_rocm:44
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Build Project for ROCm
+        env:
+          CMAKE_HIP_COMPILER: /usr/bin/hipcc
+
+        run: |
+          echo "building for ${{ matrix.target }}"
+          echo "ROCm Installation:"
+          git config --global --add safe.directory /__w/freecoder/freecoder
+          hipconfig --full
+          hipcc --version
+          git submodule update --init --recursive
+
+          mkdir build && cd build
+          cmake -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DFREECODER_ENABLE_HIP=ON \
+            -DGPU_TARGETS=${{ matrix.target }} \
+            ..
+          ninja
+      - name: Copy ROCm libraries
+        run: |
+          for lib in libamd_comgr libamdhip64 libdrm_amdgpu libdrm libelf libggml-hip libhipblaslt libhipblas libhsa-runtime64 libnuma librocblas librocprofiler-register librocroller librocsolver libroctx64; do
+
+
+            src_file=$(find / -type f -name "${lib}.so*" 2>/dev/null | head -n 1)
+
+            if [ -n "$src_file" ]; then
+              cp "$src_file" "out/lib/${lib}.so"
+            else
+              echo "Warning: ${lib} not found "
+            fi
+          done
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: freecoder-fedora-44-rocm-${{ matrix.target }}
+          path: build/out/
+
+  build-release-rocm-fedora-rawhide:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ["gfx900", "gfx906", "gfx1030", "gfx1100", "gfx1200", "gfx1201"]
+    runs-on: ubuntu-latest
+    container: lainlives/fedora_rocm:rawhide
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Build Project for ROCm
+        env:
+          CMAKE_HIP_COMPILER: /usr/bin/hipcc
+
+        run: |
+          echo "building for ${{ matrix.target }}"
+          echo "ROCm Installation:"
+          git config --global --add safe.directory /__w/freecoder/freecoder
+          hipconfig --full
+          hipcc --version
+          git submodule update --init --recursive
+
+          mkdir build && cd build
+          cmake -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DFREECODER_ENABLE_HIP=ON \
+            -DGPU_TARGETS=${{ matrix.target }} \
+            ..
+          ninja
+      - name: Copy ROCm libraries
+        run: |
+          for lib in libamd_comgr libamdhip64 libdrm_amdgpu libdrm libelf libggml-hip libhipblaslt libhipblas libhsa-runtime64 libnuma librocblas librocprofiler-register librocroller librocsolver libroctx64; do
+
+
+            src_file=$(find / -type f -name "${lib}.so*" 2>/dev/null | head -n 1)
+
+            if [ -n "$src_file" ]; then
+              cp "$src_file" "out/lib/${lib}.so"
+            else
+              echo "Warning: ${lib} not found "
+            fi
+          done
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: freecoder-fedora-rawhide-rocm-${{ matrix.target }}
+          path: build/out/
+  build-release-rocm-ubuntu-26.04:
+    strategy:
+      fail-fast: false
+      matrix:
+        target: ["gfx900", "gfx906", "gfx1010", "gfx1101", "gfx1030", "gfx1031", "gfx1100", "gfx1101", "gfx1051", "gfx1200", "gfx1201"]
+    runs-on: ubuntu-latest
+    container: lainlives/ubuntu_rocm:26.04
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+
+      - name: Build Project for ROCm
+        env:
+          CMAKE_HIP_COMPILER: /usr/bin/hipcc
+
+        run: |
+          echo "building for ${{ matrix.target }}"
+          echo "ROCm Installation:"
+          git config --global --add safe.directory /__w/freecoder/freecoder
+          hipconfig --full
+          hipcc --version
+          git submodule update --init --recursive
+
+          mkdir build && cd build
+          cmake -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DFREECODER_ENABLE_HIP=ON \
+            -DGPU_TARGETS=${{ matrix.target }} \
+            ..
+          ninja
+      - name: Copy ROCm libraries
+        run: |
+          for lib in libamd_comgr libamdhip64 libdrm_amdgpu libdrm libelf libggml-hip libhipblaslt libhipblas libhsa-runtime64 libnuma librocblas librocprofiler-register librocroller librocsolver libroctx64; do
+
+            src_file=$(find / -type f -name "${lib}.so*" 2>/dev/null | head -n 1)
+
+
+            if [ -n "$src_file" ]; then
+              cp "$src_file" "out/lib/${lib}.so"
+            else
+              echo "Warning: ${lib} not found "
+            fi
+          done
+      - name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: freecoder-ubuntu-26.04-rocm-10.1-${{ matrix.target }}
+          path: build/out/
+
+
