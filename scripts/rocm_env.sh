@@ -30,6 +30,7 @@ fi
 
 export ROCM_PATH
 
+
 # paths
 
 export GPU_ARCH="$ASIC"
@@ -51,14 +52,14 @@ export HIP_DEVICE_LIB_PATH="/opt/rocm/amdgcn/bitcode/"
 export PATH="$ROCM_PATH/../_rocm_sdk_core/bin:$ROCM_PATH/bin:$HIP_CLANG_PATH:$PATH"
 HIP_SC=$(echo $HIP_CLANG_PATH/lib/clang/*/lib/linux)
 export LD_LIBRARY_PATH=":$HIP_LIB_PATH:$ROCM_PATH/lib64:$ROCM_PATH/llvm/lib:$HIP_SC:/usr/lib:/usr/lib64"
-export LIBRARY_PATH=":$HIP_LIB_PATH:$ROCM_PATH/lib64:/lib64:/lib:/usr/lib64/ffmpeg:/lib:/etc:/usr/lib:/usr/lib64" 
+export LIBRARY_PATH=":$HIP_LIB_PATH:$ROCM_PATH/lib64:/lib64:/lib:/usr/lib64/ffmpeg:/lib:/etc:/usr/lib:/usr/lib64"
 export CPATH="$HIP_INCLUDE_PATH:${CPATH:-}"
 export PKG_CONFIG_PATH="$ROCM_PATH/lib/pkgconfig:${PKG_CONFIG_PATH:-}"
 
 
 
-export HIP_COMPILER=clang
-export CMAKE_HIP_COMPILER=$HIP_CLANG_PATH/bin/clang++
+export HIP_COMPILER=$ROCM_PATH/bin/hipcc
+export CMAKE_HIP_COMPILER=$HIP_COMPILER
 export CC=$HIP_CLANG_PATH/bin/clang
 export CXX=$HIP_CLANG_PATH/bin/clang++
 
