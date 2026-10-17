@@ -39,13 +39,22 @@ option(FREECODER_ENABLE_VULKAN "Enable Vulkan support" OFF)
 
 if(FREECODER_ENABLE_HIP)
   message(STATUS "Enabling HIP/ROCm support")
-  set(CMAKE_MODULE_PATH "${CMAKE_MODULE_PATH};${FREECODER_CMAKE_DIR}/hip")
   
-  # Detect HIP installation (optional - doesn't break without llama.cpp)
+  # Detect HIP installation
   find_package(HIP QUIET)
   
   if(HIP_FOUND)
+    message(STATUS "Found HIP compiler: ${HIPCC}")
     add_compile_definitions(FREECODER_HAVE_HIP=1)
+    # Enable ggml HIP backend
+    set(GGML_HIP ON CACHE BOOL "" FORCE)
+    # Propagate HIP variables to downstream packages (needed for llama.cpp)
+    if(DEFINED HIP_CXX_COMPILER)
+      list(APPEND CMAKE_MODULE_PATH "${HIP_CXX_COMPILER}/../../../lib/cmake/hip")
+    endif()
+  else()
+    message(WARNING "HIP/ROCm requested but HIP not found in standard locations. Check HIP_ROOT_DIR environment variable.")
+    add_compile_definitions(FREECODER_HAVE_HIP=0)
   endif()
   message(STATUS "HIP detection complete (FREECODER_HAVE_HIP=${FREECODER_HAVE_HIP})")
 else()

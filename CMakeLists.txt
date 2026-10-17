@@ -18,12 +18,7 @@ project(
   LANGUAGES C CXX
 )
 
-# Detect if running with ROCm compiler
-if(CMAKE_CXX_COMPILER_ID STREQUAL "HIP")
-  set(FREECODER_ENABLE_HIP ON CACHE BOOL "" FORCE)
-elseif(CMAKE_CXX_COMPILER_ID STREQUAL "HIPCC")
-  set(FREECODER_ENABLE_HIP ON CACHE BOOL "" FORCE)
-endif()
+
 # ---- Global language settings ---------------------------------------------
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -78,6 +73,14 @@ set_target_properties(llama PROPERTIES
     CXX_STANDARD_REQUIRED ON
     CXX_EXTENSIONS OFF
 )
+
+# Forward GPU backend options to llama.cpp
+if(FREECODER_ENABLE_HIP)
+  set(GGML_HIP ON)
+endif()
+if(FREECODER_ENABLE_VULKAN)
+  set(GGML_VULKAN ON)
+endif()
 
 add_subdirectory(src)
 
