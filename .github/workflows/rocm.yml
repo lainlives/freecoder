@@ -27,7 +27,8 @@ jobs:
           CMAKE_CXX_COMPILER: /opt/rocm/llvm/bin/clang++
           CMAKE_HIP_COMPILER: /opt/rocm/bin/hipcc
           HIPCC_TARGETS: ${{ matrix.target }}
-          PATH: /opt/rocm/bin:$PATH
+          PATH: /opt/rocm/llvm/bin:/opt/rocm/bin:/sbin:/usr/sbin:/bin:/usr/bin
+          LD_LIBRARY_PATH: /opt/rocm/lib:/lib64:/usr/lib64:/usr/lib:/lib
           ROCM_PATH: /opt/rocm
           HIP_PATH: /opt/rocm
           HIP_CLANG_PATH: /opt/rocm/llvm/bin
