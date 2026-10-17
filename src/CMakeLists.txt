@@ -165,6 +165,34 @@ target_link_libraries(freecoder_mcp
 target_compile_features(freecoder_mcp PUBLIC cxx_std_23)
 set_target_properties(freecoder_mcp PROPERTIES POSITION_INDEPENDENT_CODE ON)
 
+# --- GitHub integration ------------------------------------------------------
+# GitHub App device-flow auth + a REST client exposed as tools. Built whenever
+# libcurl is available, since the tools need an HTTP transport.
+if(CURL_FOUND)
+  add_library(freecoder_github STATIC
+    github/auth.cpp
+    github/client.cpp
+    github/tools.cpp
+  )
+  add_library(freecoder::github ALIAS freecoder_github)
+
+  target_include_directories(freecoder_github
+    PUBLIC
+      "$<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>"
+      "$<BUILD_INTERFACE:${PROJECT_BINARY_DIR}/generated>"
+      "$<INSTALL_INTERFACE:include>"
+  )
+  target_link_libraries(freecoder_github
+    PUBLIC freecoder::agent freecoder::plugin freecoder::core
+    PRIVATE
+      freecoder::warnings
+      freecoder::sanitizers
+      Threads::Threads
+  )
+  target_compile_features(freecoder_github PUBLIC cxx_std_23)
+  set_target_properties(freecoder_github PROPERTIES POSITION_INDEPENDENT_CODE ON)
+endif()
+
 # --- TUI ---------------------------------------------------------------------
 add_library(freecoder_tui STATIC
   tui/line_editor.cpp
@@ -229,5 +257,8 @@ if(FREECODER_BUILD_CLI)
       freecoder::warnings
       freecoder::sanitizers
   )
+  if(TARGET freecoder::github)
+    target_link_libraries(freecoder PRIVATE freecoder::github)
+  endif()
   target_compile_features(freecoder PRIVATE cxx_std_23)
 endif()

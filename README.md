@@ -181,6 +181,26 @@ Configuration is layered; later sources win:
 export FREECODER__SERVER__PORT=9090   # overrides the file value
 ```
 
+## GitHub integration
+
+An optional GitHub App integration authenticates with the OAuth **device flow**
+and exposes the GitHub REST API as tools (repositories, issues, pull requests,
+releases, search and Actions workflows/runs). It is disabled by default.
+
+```jsonc
+{
+  "github": {
+    "enabled": true,
+    "app_id": 5355785,             // default
+    "client_id": "Iv1.xxxxxxxx"
+  }
+}
+```
+
+Enable it, then run the `github.auth.begin` / `github.auth.complete` tools to
+authorize once; the token is cached. See [`docs/GITHUB.md`](docs/GITHUB.md) for
+the full configuration reference and tool list.
+
 ## Embedding (SDK)
 
 ```cpp
@@ -221,6 +241,7 @@ ctest --test-dir build --output-on-failure
 - [`docs/PROVIDERS.md`](docs/PROVIDERS.md) — model providers (llama-server, OpenRouter)
 - [`docs/SERVER.md`](docs/SERVER.md) — HTTP server and client/server mode
 - [`docs/MCP.md`](docs/MCP.md) — Model Context Protocol servers
+- [`docs/GITHUB.md`](docs/GITHUB.md) — GitHub App integration + tools
 - [`docs/TUI.md`](docs/TUI.md) — interactive terminal UI
 - [`docs/PORT_PLAN.md`](docs/PORT_PLAN.md) — the full multi-phase roadmap
 

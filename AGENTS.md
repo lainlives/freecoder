@@ -74,6 +74,7 @@ The warning policy lives in `cmake/CompilerWarnings.cmake`. CI builds should set
 | Registry/router | `agent/registry.hpp`, `agent/provider.hpp` | model metadata, fallbacks, provider factory |
 | Server          | `server/http.hpp`, `server/api.hpp`, `server/client.hpp` | HTTP server, REST API, client |
 | MCP             | `mcp/transport.hpp`, `mcp/client.hpp`, `mcp/bridge.hpp` | MCP client + tool bridge |
+| GitHub          | `github/github.hpp`, `github/tools.hpp` | App device-flow auth + REST tools |
 | TUI             | `tui/app.hpp`, `tui/render.hpp`, `tui/terminal.hpp`, `tui/backends.hpp` | terminal UI (local/remote) |
 | Sessions        | `agent/session.hpp`                | SQLite persistence + event log       |
 | Tools           | `plugin/tool.hpp`                  | `ITool`, `ToolDescriptor`, `ToolContext` |

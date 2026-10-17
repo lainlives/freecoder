@@ -27,6 +27,7 @@ add_executable(freecoder_tests
   tui/backend_test.cpp
   sdk/builtin_web_test.cpp
   sdk/builtin_task_test.cpp
+  github/github_test.cpp
 )
 
 target_link_libraries(freecoder_tests
@@ -43,6 +44,10 @@ target_link_libraries(freecoder_tests
     freecoder::warnings
     freecoder::sanitizers
 )
+
+if(TARGET freecoder::github)
+  target_link_libraries(freecoder_tests PRIVATE freecoder::github)
+endif()
 
 target_compile_features(freecoder_tests PRIVATE cxx_std_23)
 

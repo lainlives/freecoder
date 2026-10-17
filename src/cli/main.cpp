@@ -18,6 +18,7 @@
 #include "freecoder/agent/transport.hpp"
 #include "freecoder/core/cancellation.hpp"
 #include "freecoder/core/log.hpp"
+#include "freecoder/github/tools.hpp"
 #include "freecoder/plugin/builtin_tools.hpp"
 #include "freecoder/plugin/tool.hpp"
 #include "freecoder/sdk/builtin_task.hpp"
@@ -76,7 +77,8 @@ void print_usage(std::ostream& out) {
 }
 
 /// A tiny built-in tool so the CLI is useful before any plugin is loaded.
-void register_builtin_tools(freecoder::plugin::ToolRegistry& registry) {
+void register_builtin_tools(freecoder::sdk::Client& client) {
+  freecoder::plugin::ToolRegistry& registry = client.tools();
   freecoder::plugin::ToolDescriptor echo;
   echo.id = "core.echo";
   echo.name = "Echo";
@@ -108,6 +110,14 @@ void register_builtin_tools(freecoder::plugin::ToolRegistry& registry) {
   static freecoder::agent::CurlHttpClient tool_http;
   if (const auto status = freecoder::sdk::register_web_tools(registry, tool_http); !status) {
     freecoder::core::Log::logger()->warn("web tools unavailable: {}", status.error().message());
+  }
+
+  // GitHub integration (device-flow auth + REST tools). No-op unless
+  // `github.enabled` is set in the configuration.
+  if (const auto status =
+          freecoder::github::register_github_tools(registry, client.config(), tool_http);
+      !status) {
+    freecoder::core::Log::logger()->warn("github tools unavailable: {}", status.error().message());
   }
 #endif
 }
@@ -513,7 +523,7 @@ int command_serve(const std::string& host, std::uint16_t port, const ProviderOpt
     return EXIT_FAILURE;
   }
   auto client = std::move(*created);
-  register_builtin_tools(client->tools());
+  register_builtin_tools(*client);
   if (auto started = client->start(); !started) {
     std::cerr << "error: " << started.error().message() << "\n";
     return EXIT_FAILURE;
@@ -648,7 +658,7 @@ int command_tui(const std::string& server_url, const std::string& server_token,
     return EXIT_FAILURE;
   }
   auto client = std::move(*created);
-  register_builtin_tools(client->tools());
+  register_builtin_tools(*client);
   if (auto started = client->start(); !started) {
     std::cerr << "error: " << started.error().message() << "\n";
     return EXIT_FAILURE;
@@ -893,7 +903,7 @@ int main(int argc, char** argv) {
       return EXIT_FAILURE;
     }
     auto client = std::move(*client_result);
-    register_builtin_tools(client->tools());
+    register_builtin_tools(*client);
 
     const auto started = client->start();
     if (!started) {
