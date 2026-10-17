@@ -27,6 +27,7 @@ target_link_libraries(freecoder_core
     nlohmann_json::nlohmann_json
     fmt::fmt
     Threads::Threads
+    spdlog::spdlog
   PRIVATE
     freecoder::warnings
     freecoder::sanitizers
