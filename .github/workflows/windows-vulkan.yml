@@ -1,0 +1,28 @@
+name: Windows Vulkan CI
+
+on: [push, pull_request]
+
+jobs:
+  build-windows-vulkan:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Vulkan SDK
+        run: choco install vulkan-sdk --no-progress
+
+      - name: Configure CMake
+        run: |
+          cmake -B build -DCMAKE_BUILD_TYPE=Release -DFREECODER_ENABLE_VULKAN=ON
+      - name: Build Project
+        run: cmake --build build --config Release
+
+- name: Upload Build Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: freecoder-windows-vulkan
+          path: |
+            build/out/
