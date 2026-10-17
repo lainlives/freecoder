@@ -47,7 +47,6 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release \
             -DFREECODER_ENABLE_HIP=ON \
             -DGPU_TARGETS=${{ matrix.target }} \
-            -DCMAKE_PREFIX_PATH=/opt/rocm \
             ..
           ninja
       - name: Upload Build Artifacts
