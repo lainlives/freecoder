@@ -17,7 +17,7 @@ FetchContent_Declare(
     GIT_REPOSITORY https://github.com/nlohmann/json.git
     GIT_TAG        v3.11.3
     # Remove OVERRIDE_FIND_PACKAGE. FIND_PACKAGE_ARGS handles this implicitly.
-    FIND_PACKAGE_ARGS 3.11.3 REQUIRED
+    FIND_PACKAGE_ARGS 3.11.3
 )
 
 # ---- fmt (required) --------------------------------------------------------
@@ -25,7 +25,7 @@ FetchContent_Declare(
     fmt
     GIT_REPOSITORY https://github.com/fmtlib/fmt.git
     GIT_TAG        10.2.1
-    FIND_PACKAGE_ARGS 10.2.1 REQUIRED
+    FIND_PACKAGE_ARGS 10.2.1
 )
 
 # ---- spdlog (required) -----------------------------------------------------
@@ -33,7 +33,7 @@ FetchContent_Declare(
     spdlog
     GIT_REPOSITORY https://github.com/gabime/spdlog.git
     GIT_TAG        v1.11.0
-    FIND_PACKAGE_ARGS 1.11.0 REQUIRED
+    FIND_PACKAGE_ARGS 1.11.0
 )
 
 FetchContent_MakeAvailable(nlohmann_json fmt spdlog)
