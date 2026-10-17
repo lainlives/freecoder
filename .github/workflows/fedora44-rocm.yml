@@ -1,4 +1,4 @@
-name: ROCm CI
+name: Fedora 44 ROCm
 
 on: [push, pull_request]
 
@@ -39,11 +39,8 @@ jobs:
         run: |
           for lib in libamd_comgr libamdhip64 libdrm_amdgpu libdrm libelf libggml-hip libhipblaslt libhipblas libhsa-runtime64 libnuma librocblas librocprofiler-register librocroller librocsolver libroctx64; do
 
-            # Recursively search /opt/rocm/
-            src_file=$(find /opt/rocm/ -type f -name "${lib}.so*" 2>/dev/null | head -n 1)
 
-            # Recursively search /usr/lib64/rocm/
-            src_file=$(find /usr/lib64/rocm/ -type f -name "${lib}.so*" 2>/dev/null | head -n 1)
+            src_file=$(find / -type f -name "${lib}.so*" 2>/dev/null | head -n 1)
 
             # Fallback: Recursively search directories in LD_LIBRARY_PATH
             if [ -z "$src_file" ] && [ -n "$LD_LIBRARY_PATH" ]; then
