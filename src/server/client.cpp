@@ -3,6 +3,8 @@
 #include <string>
 #include <utility>
 
+#include "freecoder/core/log.hpp"
+
 namespace freecoder::server {
 namespace {
 
@@ -177,8 +179,9 @@ core::Status Client::subscribe_events(const std::function<bool(const json&)>& on
           stopped = true;
           return false;
         }
-      } catch (const json::exception&) {
-        // ignore malformed frames
+      } catch (const json::exception& e) {
+        // Ignore malformed SSE frames rather than aborting the stream.
+        core::Log::logger()->debug("skipping malformed event frame: {}", e.what());
       }
     }
     buffer.erase(0, pos);

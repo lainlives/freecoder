@@ -13,6 +13,7 @@
 #include <utility>
 #include <vector>
 
+#include "../detail/json_util.hpp"
 #include "freecoder/agent/transport.hpp"
 #include "freecoder/core/log.hpp"
 #include "freecoder/github/github.hpp"
@@ -43,13 +44,7 @@ struct Integration {
 
 using IntegrationPtr = std::shared_ptr<Integration>;
 
-[[nodiscard]] Result<std::string> require_string(const json& input, std::string_view field) {
-  if (!input.is_object() || !input.contains(field) || !input.at(field).is_string()) {
-    return core::fail(ErrorCode::InvalidArgument,
-                      "expected a string field '" + std::string(field) + "'");
-  }
-  return input.at(field).get<std::string>();
-}
+using freecoder::detail::require_string;
 
 /// Render a JSON scalar as a string for use in a query parameter.
 [[nodiscard]] std::string scalar_to_string(const json& value) {

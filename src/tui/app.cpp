@@ -9,7 +9,6 @@
 #include <utility>
 #include <vector>
 
-#include "freecoder/agent/context_window.hpp"
 #include "freecoder/tui/keys.hpp"
 #include "freecoder/tui/line_editor.hpp"
 #include "freecoder/tui/render.hpp"
@@ -42,7 +41,8 @@ struct TuiApp::Impl {
   std::string picker_title;
 
   std::mutex mutex;
-  std::atomic<bool> cancel_pending{false};  // Cancel on second Esc
+  std::shared_ptr<core::CancellationSource> run_cancel;  // Cancels the active run.
+  int esc_count = 0;                                     // Consecutive Escape presses.
   std::string pending_delta;
   std::vector<StyledLine> pending_result;
   bool have_result = false;
@@ -178,12 +178,19 @@ struct TuiApp::Impl {
       have_result = false;
     }
     busy.store(true);
+    esc_count = 0;
+    auto source = std::make_shared<core::CancellationSource>();
+    run_cancel = source;
+    const core::CancellationToken token = source->token();
 
-    std::thread([this, line] {
-      auto lines = backend->run(line, [this](const std::string& delta) {
-        std::lock_guard lock(mutex);
-        pending_delta += delta;
-      });
+    std::thread([this, line, token] {
+      auto lines = backend->run(
+          line,
+          [this](const std::string& delta) {
+            std::lock_guard lock(mutex);
+            pending_delta += delta;
+          },
+          token);
       {
         std::lock_guard lock(mutex);
         pending_result = std::move(lines);
@@ -317,23 +324,36 @@ struct TuiApp::Impl {
     }
   }
 
+  /// Handle an Escape press in normal mode: a second consecutive press cancels
+  /// the running generation, if any.
+  void handle_escape() {
+    ++esc_count;
+    if (esc_count < 2) {
+      status = busy.load() ? "press Esc again to cancel" : "ready";
+      return;
+    }
+    esc_count = 0;
+    if (!busy.load()) {
+      status = "ready";
+      return;
+    }
+    if (run_cancel) {
+      run_cancel->cancel();
+      status = "cancelling…";
+    }
+  }
+
   void handle_edit_key(const Key& key) {
+    if (key.type != KeyType::Escape) {
+      esc_count = 0;
+    }
     switch (key.type) {
       case KeyType::Enter:
         apply_edit();
         break;
-      /// Double-escape to cancel running generation/streaming (esc_count tracks consecutive
-      /// presses)
       case KeyType::Escape:
-        static int esc_count = 0;
-        if (esc_count > 1) {  // After 2nd/3rd press -> actually cancel
-          cancel_pending.store(true);
-          editor.clear();
-          editing = false;
-        } else {
-          esc_count++;  // Track consecutive escapes
-          editing = false;
-        }
+        // Leave edit mode; a second Escape (handled in normal mode) cancels.
+        editing = false;
         break;
       case KeyType::Char:
         edit_editor.insert(key.ch);
@@ -377,7 +397,13 @@ struct TuiApp::Impl {
       handle_options_key(key);
       return;
     }
+    if (key.type != KeyType::Escape) {
+      esc_count = 0;
+    }
     switch (key.type) {
+      case KeyType::Escape:
+        handle_escape();
+        break;
       case KeyType::CtrlC:
         running.store(false);
         break;

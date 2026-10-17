@@ -476,7 +476,8 @@ class LocalBackend final : public Backend {
   }
 
   std::vector<StyledLine> run(const std::string& prompt,
-                              const std::function<void(const std::string&)>& on_delta) override {
+                              const std::function<void(const std::string&)>& on_delta,
+                              core::CancellationToken cancellation) override {
     std::vector<StyledLine> lines;
     if (provider_ == nullptr) {
       lines.push_back("error: no model provider configured (open /config to set model.name)");
@@ -519,7 +520,7 @@ class LocalBackend final : public Backend {
     config.model = model_;
     config.max_steps = 8;
 
-    auto result = client_.continue_session(*provider_, session_id_, prompt, config);
+    auto result = client_.continue_session(*provider_, session_id_, prompt, config, cancellation);
     if (!result) {
       lines.push_back("error: " + result.error().message());
       return lines;
@@ -696,8 +697,11 @@ class RemoteBackend final : public Backend {
   }
 
   std::vector<StyledLine> run(const std::string& prompt,
-                              const std::function<void(const std::string&)>& on_delta) override {
+                              const std::function<void(const std::string&)>& on_delta,
+                              core::CancellationToken cancellation) override {
     core::CancellationSource stop;
+    // Bridge caller cancellation to the event-stream teardown.
+    [[maybe_unused]] auto cancel_bridge = cancellation.on_cancelled([&stop] { stop.cancel(); });
     std::thread delta_thread([&] {
       auto status = client_.subscribe_events(
           [&](const json& event) {
@@ -727,7 +731,7 @@ class RemoteBackend final : public Backend {
     if (!model_.empty()) {
       request["model"] = model_;
     }
-    auto result = client_.run_agent(request, stop.token());
+    auto result = client_.run_agent(request, cancellation);
     stop.cancel();
     delta_thread.join();
 

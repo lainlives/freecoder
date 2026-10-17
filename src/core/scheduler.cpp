@@ -1,7 +1,10 @@
 #include "freecoder/core/scheduler.hpp"
 
 #include <algorithm>
+#include <exception>
 #include <utility>
+
+#include "freecoder/core/log.hpp"
 
 namespace freecoder::core {
 
@@ -65,9 +68,12 @@ void Scheduler::worker_loop() {
     }
     try {
       task();
+    } catch (const std::exception& e) {
+      // Tasks are responsible for their own error handling; never let an
+      // exception escape a worker thread.
+      Log::logger()->error("scheduler task threw: {}", e.what());
     } catch (...) {
-      // post()/submit() tasks are responsible for their own error handling;
-      // never let an exception escape a worker thread.
+      Log::logger()->error("scheduler task threw an unknown exception");
     }
   }
 }

@@ -85,7 +85,9 @@ class Client {
       agent::AgentConfig config, core::CancellationToken cancellation = {});
 
   /// The client's session store, creating it on first use if necessary.
-  [[nodiscard]] agent::SessionStore* session_store() noexcept {
+  /// Returns null only if the store cannot be created; prefer
+  /// `ensure_session_store()` when the error matters.
+  [[nodiscard]] agent::SessionStore* session_store() {
     if (!session_) {
       (void)ensure_session_store();
     }

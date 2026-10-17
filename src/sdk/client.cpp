@@ -1,6 +1,7 @@
 #include "freecoder/sdk/client.hpp"
 
 #include <cstdlib>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -42,7 +43,17 @@ core::Result<std::unique_ptr<Client>> Client::create(ClientOptions options) {
 }
 
 Client::~Client() {
-  (void)stop();
+  // A destructor must never let an exception escape; stop() is expected not to
+  // throw, but log defensively if it ever does.
+  try {
+    if (auto stopped = stop(); !stopped) {
+      core::Log::logger()->debug("client teardown: {}", stopped.error().message());
+    }
+  } catch (const std::exception& e) {
+    core::Log::logger()->debug("client teardown error: {}", e.what());
+  } catch (...) {
+    core::Log::logger()->debug("client teardown error: unknown exception");
+  }
 }
 
 core::Status Client::start() {

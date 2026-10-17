@@ -5,6 +5,7 @@
 #include <string>
 #include <vector>
 
+#include "freecoder/core/cancellation.hpp"
 #include "freecoder/tui/render.hpp"
 #include "freecoder/tui/settings.hpp"
 
@@ -50,9 +51,10 @@ class Backend {
 
   /// Run the agent for `prompt`. `on_delta` receives streamed assistant text.
   /// Returns styled transcript lines to append (diffs are colourised). Blocking;
-  /// called on a worker thread.
+  /// called on a worker thread. `cancellation` aborts the run cooperatively.
   virtual std::vector<StyledLine> run(const std::string& prompt,
-                                      const std::function<void(const std::string&)>& on_delta) = 0;
+                                      const std::function<void(const std::string&)>& on_delta,
+                                      core::CancellationToken cancellation = {}) = 0;
 };
 
 /// An interactive terminal UI over a `Backend`.

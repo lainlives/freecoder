@@ -7,6 +7,7 @@
 
 #include "freecoder/agent/agent.hpp"
 #include "freecoder/agent/message.hpp"
+#include "freecoder/core/log.hpp"
 #include "freecoder/plugin/registry.hpp"
 #include "freecoder/plugin/tool.hpp"
 
@@ -48,7 +49,10 @@ core::Result<plugin::ToolResult> task_tool(const json& input, plugin::ToolContex
       continue;
     }
     if (auto tool = ctx.tools->find(descriptor.id)) {
-      (void)subagent_tools.add(tool);
+      if (auto added = subagent_tools.add(tool); !added) {
+        core::Log::logger()->warn("subagent: could not expose tool '{}': {}", descriptor.id,
+                                  added.error().message());
+      }
     }
   }
 

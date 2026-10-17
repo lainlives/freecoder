@@ -26,6 +26,7 @@
 #include <cstdio>
 #endif
 
+#include "../detail/json_util.hpp"
 #include "freecoder/core/diff.hpp"
 #include "freecoder/plugin/registry.hpp"
 #include "freecoder/plugin/tool.hpp"
@@ -36,13 +37,7 @@ namespace {
 namespace fs = std::filesystem;
 using nlohmann::json;
 
-[[nodiscard]] core::Result<std::string> require_string(const json& input, std::string_view field) {
-  if (!input.is_object() || !input.contains(field) || !input.at(field).is_string()) {
-    return core::fail(core::ErrorCode::InvalidArgument,
-                      "expected a string field '" + std::string(field) + "'");
-  }
-  return input.at(field).get<std::string>();
-}
+using freecoder::detail::require_string;
 
 [[nodiscard]] core::Result<std::string> read_file(const std::string& path) {
   std::ifstream input(path, std::ios::binary);

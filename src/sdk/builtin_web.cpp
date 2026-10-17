@@ -5,6 +5,7 @@
 #include <string>
 #include <string_view>
 
+#include "../detail/json_util.hpp"
 #include "freecoder/agent/transport.hpp"
 #include "freecoder/plugin/registry.hpp"
 #include "freecoder/plugin/tool.hpp"
@@ -13,15 +14,8 @@
 namespace freecoder::sdk {
 namespace {
 
+using freecoder::detail::require_string;
 using nlohmann::json;
-
-[[nodiscard]] core::Result<std::string> require_string(const json& input, std::string_view field) {
-  if (!input.is_object() || !input.contains(field) || !input.at(field).is_string()) {
-    return core::fail(core::ErrorCode::InvalidArgument,
-                      "expected a string field '" + std::string(field) + "'");
-  }
-  return input.at(field).get<std::string>();
-}
 
 [[nodiscard]] bool ci_starts_with(std::string_view text, std::size_t pos, std::string_view needle) {
   if (pos + needle.size() > text.size()) {

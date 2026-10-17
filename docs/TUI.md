@@ -1,0 +1,229 @@
+# Terminal UI (TUI)
+
+freecoder includes an interactive terminal interface for working with the agent,
+browsing sessions, and monitoring tool execution.
+
+## Launch
+
+```bash
+# Local mode (runs agent in-process)
+freecoder tui
+
+# Remote mode (connects to a running server)
+freecoder --server http://127.0.0.1:8787 tui
+
+# With custom config
+freecoder --config ~/.config/freecoder/config.jsonc tui
+```
+
+## Interface layout
+
+```
+┌─────────────────────────────────────────────────────────────────────┐
+│  Chat view                                    [session: abc-123]    │
+├─────────────────────────────────────────────────────────────────────┤
+│                                                                     │
+│  You: reverse this text                                             │
+│                                                                     │
+│  Assistant: I'll use the echo.reverse tool...                       │
+│                                                                     │
+│  ┌─ Tool: echo.reverse ──────────────────────────────────────────┐ │
+│  │ Status: ● Running  Duration: 0.3s                             │ │
+│  │ Input:  {"text": "reverse this text"}                         │ │
+│  └──────────────────────────────────────────────────────────────┘ │
+│                                                                     │
+│  Assistant: The reversed text is: "txet siht esrever"             │
+│                                                                     │
+├─────────────────────────────────────────────────────────────────────┤
+│  [ Esc=close, ↑↓=navigate, Enter=send, /=command ]                 │
+└─────────────────────────────────────────────────────────────────────┘
+```
+
+### Panels
+
+1. **Chat view** — Conversation history with streaming responses.
+2. **Tool panel** — Live status of in-flight tool calls (spinner, duration, input).
+3. **Status bar** — Session ID, connection mode, key hints.
+
+## Key bindings
+
+| Key | Action |
+|-----|--------|
+| `Esc` | Close TUI / cancel in-flight agent turn (double-tap) |
+| `↑` `↓` | Scroll chat history |
+| `Enter` | Send prompt |
+| `/` | Open command palette |
+| `Tab` | Switch focus (chat ↔ tool panel) |
+| `Ctrl+C` | Force quit |
+
+### Double-Escape cancellation
+
+Pressing `Esc` twice within 500ms cancels the current agent turn:
+- Sends cancellation signal to the provider stream.
+- Cancels any running tool executions via `CancellationToken`.
+- Returns to the prompt with a "Cancelled" notice.
+
+## Commands
+
+Type `/` to open the command palette:
+
+| Command | Description |
+|---------|-------------|
+| `/help` | Show key bindings and commands |
+| `/sessions` | List saved sessions (newest first) |
+| `/sessions <id>` | Resume a session |
+| `/tools` | List registered tools |
+| `/models` | List available models |
+| `/clear` | Clear chat history (keeps session) |
+| `/quit` | Exit TUI |
+
+### `/sessions` command
+
+```
+┌─ Sessions ────────────────────────────────────────────────────────┐
+│  ▸ 2026-01-15 14:32  abc-123  "reverse this text" (12 msgs)      │
+│    2026-01-15 10:15  def-456  "debug the build" (8 msgs)          │
+│    2026-01-14 09:00  ghi-789  "write a plugin" (24 msgs)          │
+└────────────────────────────────────────────────────────────────────┘
+```
+
+- `↑` `↓` to navigate
+- `Enter` to resume the selected session
+- `Esc` to close
+
+## Local vs Remote mode
+
+| Aspect | Local (`freecoder tui`) | Remote (`freecoder --server URL tui`) |
+|--------|------------------------|--------------------------------------|
+| Agent execution | In-process | Server process |
+| Plugins | Loaded locally | Loaded on server |
+| Sessions | Local SQLite | Server SQLite |
+| Tools | Local registry | Server registry |
+| Cancellation | Direct `CancellationToken` | HTTP `DELETE /agent/run` + SSE |
+| Latency | None | Network RTT |
+
+Both modes share the same rendering code (`tui/render.hpp`).
+
+## Configuration
+
+```jsonc
+{
+  "tui": {
+    "theme": "dark",           // "dark", "light", "auto"
+    "streaming": true,         // show partial responses
+    "tool_panel": true,        // show tool call panel
+    "max_history": 1000,       // chat lines to keep
+    "mouse": true              // enable mouse support
+  }
+}
+```
+
+Environment:
+```bash
+export FREECODER__TUI__THEME=light
+export FREECODER__TUI__STREAMING=false
+```
+
+## Architecture
+
+```
+┌─────────────┐
+│   TUI App   │  (tui/app.hpp) — main loop, input handling, state
+└──────┬──────┘
+       │
+       ▼
+┌─────────────────────────────────────┐
+│         Backend (interface)         │
+│  ┌─────────────┐  ┌─────────────┐  │
+│  │  Local      │  │  Remote     │  │
+│  │  Backend    │  │  Backend    │  │
+│  └─────────────┘  └─────────────┘  │
+└─────────────────────────────────────┘
+       │                    │
+       ▼                    ▼
+┌─────────────┐      ┌─────────────┐
+│  Client     │      │  HTTP + SSE │
+│  (in-proc)  │      │  (to server)│
+└─────────────┘      └─────────────┘
+```
+
+### Backend abstraction
+
+Both backends implement `tui::Backend`:
+```cpp
+class Backend {
+public:
+    virtual ~Backend() = default;
+    virtual Result<void> run(CancellationToken) = 0;  // blocking event loop
+    virtual void send_prompt(std::string) = 0;
+    virtual void cancel() = 0;
+    virtual void subscribe_events(EventCallback) = 0;
+};
+```
+
+- **LocalBackend** — holds a `Client`, runs agent directly, subscribes to local `EventBus`.
+- **RemoteBackend** — holds `server::Client`, sends HTTP requests, connects to `/events` SSE.
+
+### Rendering
+
+`tui/render.hpp` uses a simple immediate-mode layout:
+- Computes panel rects from terminal size.
+- Renders chat messages with word-wrap.
+- Shows tool calls with animated spinner and elapsed time.
+- Uses ANSI escape codes (no external dependency).
+
+## Session persistence in TUI
+
+- Sessions are saved to SQLite automatically (same as CLI).
+- `/sessions` lists sessions from the active store (local or remote).
+- Resuming a session loads its message history into the chat view.
+- The current session ID is shown in the header.
+
+## Customization
+
+### Themes
+
+Built-in themes: `dark` (default), `light`. Custom themes can be added by
+extending `tui::Theme` in `tui/render.hpp`.
+
+### Mouse support
+
+When `tui.mouse` is `true` (default):
+- Click to focus panels
+- Scroll wheel to scroll chat
+- Click tool panel to expand/collapse
+
+Disable with `tui.mouse = false` or `FREECODER__TUI__MOUSE=false`.
+
+## Troubleshooting
+
+| Issue | Fix |
+|-------|-----|
+| Garbled output | Ensure `TERM` is set (e.g. `xterm-256color`) |
+| Input lag | Disable streaming: `tui.streaming = false` |
+| Colors wrong | Try `tui.theme = light` or check terminal supports 256 colors |
+| Remote disconnect | Check server is running; try `freecoder --server URL events '*'` |
+
+## Embedding
+
+```cpp
+#include "freecoder/tui/app.hpp"
+#include "freecoder/sdk/client.hpp"
+
+auto client = freecoder::sdk::Client::create({...});
+if (!client) { /* handle error */ }
+
+freecoder::tui::App app(*client);
+app.run();  // blocks until Esc/Esc or /quit
+```
+
+For remote mode:
+```cpp
+#include "freecoder/tui/backends.hpp"
+#include "freecoder/server/client.hpp"
+
+freecoder::server::Client server_client("http://127.0.0.1:8787", "token");
+freecoder::tui::RemoteBackend backend(server_client);
+freecoder::tui::App app(std::move(backend));
+app.run();
+```

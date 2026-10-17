@@ -88,12 +88,15 @@ void register_builtin_tools(freecoder::sdk::Client& client) {
   echo.input_schema = {{"type", "object"}};
   echo.capabilities = {"pure"};
 
-  (void)registry.add(
-      freecoder::plugin::make_tool(std::move(echo),
-                                   [](const json& input, freecoder::plugin::ToolContext&)
-                                       -> freecoder::core::Result<freecoder::plugin::ToolResult> {
-                                     return freecoder::plugin::ToolResult{.output = input};
-                                   }));
+  if (const auto status = registry.add(freecoder::plugin::make_tool(
+          std::move(echo),
+          [](const json& input, freecoder::plugin::ToolContext&)
+              -> freecoder::core::Result<freecoder::plugin::ToolResult> {
+            return freecoder::plugin::ToolResult{.output = input};
+          }));
+      !status) {
+    freecoder::core::Log::logger()->warn("core.echo unavailable: {}", status.error().message());
+  }
 
   // Core file tools (read/write/edit/list); edits report a unified diff.
   for (const auto& status : {freecoder::plugin::register_file_tools(registry),
@@ -273,7 +276,9 @@ int command_run(freecoder::sdk::Client& client) {
   std::cout << "freecoder engine started with " << client.plugins().size() << " plugin(s) and "
             << client.tools().size() << " tool(s).\n";
   std::cout << "running: " << (client.running() ? "yes" : "no") << "\n";
-  (void)client.stop();
+  if (const auto stopped = client.stop(); !stopped) {
+    std::cerr << "warning: shutdown reported: " << stopped.error().message() << "\n";
+  }
   return EXIT_SUCCESS;
 }
 
