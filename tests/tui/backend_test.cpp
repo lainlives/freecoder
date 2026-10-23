@@ -206,5 +206,40 @@ TEST(TuiBackend, ListsTodosFromTodoStore) {
   EXPECT_NE(lines.front().find("high"), std::string::npos);
 }
 
+TEST(TuiBackend, ListsPinnedMessagesFromActiveSession) {
+  auto created =
+      sdk::Client::create(sdk::ClientOptions{.persist_sessions = false, .load_plugins = false});
+  ASSERT_TRUE(created.has_value()) << created.error().message();
+  auto client = std::move(*created);
+
+  agent::test::MockHttpClient http;
+  auto backend = make_local_backend(*client, &http, 0);
+
+  // No active session yet.
+  const auto idle = backend->list_pinned();
+  ASSERT_EQ(idle.size(), 1U);
+  EXPECT_NE(idle.front().find("no active session"), std::string::npos);
+
+  auto session = client->session_store()->create_session();
+  ASSERT_TRUE(session.has_value());
+  EXPECT_TRUE(backend->select_session(*session).empty());
+
+  // A fresh session has nothing pinned.
+  const auto empty = backend->list_pinned();
+  ASSERT_EQ(empty.size(), 1U);
+  EXPECT_NE(empty.front().find("no pinned messages"), std::string::npos);
+
+  // A pinned message round-trips through the stored JSON schema.
+  auto note = agent::Message::text_message(agent::Role::User, "remember the milk");
+  note.id = "m_pin";
+  nlohmann::json metadata = {{"pinned_messages", nlohmann::json::array({note})}};
+  ASSERT_TRUE(client->session_store()->update_metadata(*session, std::move(metadata)));
+
+  const auto lines = backend->list_pinned();
+  ASSERT_EQ(lines.size(), 2U);
+  EXPECT_NE(lines.front().find("pinned messages"), std::string::npos);
+  EXPECT_NE(lines[1].find("[0] user: remember the milk"), std::string::npos);
+}
+
 }  // namespace
 }  // namespace freecoder::tui

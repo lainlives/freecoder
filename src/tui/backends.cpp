@@ -97,6 +97,24 @@ void append_message(std::vector<StyledLine>& lines, const agent::Message& messag
   return lines;
 }
 
+/// One-line preview of a pinned message's text. `message` is the JSON
+/// round-trip of an `agent::Message` (see `agent::to_json`).
+[[nodiscard]] std::string pinned_preview(const json& message, std::size_t max_chars = 72) {
+  std::string text;
+  if (message.is_object()) {
+    for (const auto& part : message.value("parts", json::array())) {
+      if (part.is_object() && part.value("kind", std::string{}) == "text") {
+        text += part.value("text", std::string{});
+      }
+    }
+  }
+  std::replace(text.begin(), text.end(), '\n', ' ');
+  if (text.size() > max_chars) {
+    text = text.substr(0, max_chars) + "...";
+  }
+  return text;
+}
+
 /// Render a config value (or the prototype default) as a string.
 [[nodiscard]] std::string read_setting(const core::Config& config, const Setting& prototype) {
   auto node = config.find(prototype.key);
@@ -365,6 +383,41 @@ class LocalBackend final : public Backend {
     return format_todo_lines(result->output.value("todos", json::array()));
   }
 
+  [[nodiscard]] std::vector<std::string> list_pinned() override {
+    if (session_id_.empty()) {
+      return {"(no active session)"};
+    }
+    auto store = client_.session_store();
+    if (store == nullptr) {
+      return {"(session store unavailable)"};
+    }
+    auto metadata = store->metadata(session_id_);
+    if (!metadata) {
+      return {"error: " + metadata.error().message()};
+    }
+    const json pinned = metadata->value("pinned_messages", json::array());
+    if (!pinned.is_array() || pinned.empty()) {
+      return {"(no pinned messages)"};
+    }
+    std::vector<std::string> lines;
+    lines.emplace_back("pinned messages (injected before the latest user turn):");
+    for (std::size_t index = 0; index < pinned.size(); ++index) {
+      const json& entry = pinned.at(index);
+      std::string line = "  [" + std::to_string(index) + "] ";
+      if (!entry.is_object()) {
+        line += "(invalid entry)";
+      } else {
+        line += entry.value("role", std::string{"message"});
+        const std::string preview = pinned_preview(entry);
+        if (!preview.empty()) {
+          line += ": " + preview;
+        }
+      }
+      lines.push_back(std::move(line));
+    }
+    return lines;
+  }
+
   [[nodiscard]] std::vector<std::string> list_sessions() override {
     auto store = client_.session_store();
     if (store == nullptr) {
@@ -631,6 +684,10 @@ class RemoteBackend final : public Backend {
 
   [[nodiscard]] std::vector<std::string> list_todos() override {
     return {"(todos are managed by the server)"};
+  }
+
+  [[nodiscard]] std::vector<std::string> list_pinned() override {
+    return {"(pinned context is managed by the server)"};
   }
 
   [[nodiscard]] std::vector<std::string> list_sessions() override {

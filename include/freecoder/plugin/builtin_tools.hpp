@@ -35,4 +35,15 @@ class ToolRegistry;
 /// `todo.updated` event on the ambient bus.
 [[nodiscard]] core::Status register_todo_tools(ToolRegistry& registry);
 
+/// Register the pinned-context tools into `registry`:
+///   * `pin.message`    — pin a message (by id, text, or the last user message)
+///   * `unpin.message`  — unpin one pinned message (by index or id)
+///   * `list.pinned`    — list the currently pinned messages
+///   * `clear.pinned`   — remove all pinned messages
+///
+/// Pinned messages are stored in the session metadata and are placed in the
+/// model context before the most recent user message. At most five may be
+/// pinned; pinning a sixth evicts the oldest pin.
+[[nodiscard]] core::Status register_pin_tools(ToolRegistry& registry);
+
 }  // namespace freecoder::plugin

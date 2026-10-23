@@ -264,6 +264,8 @@ struct TuiApp::Impl {
       transcript.emplace_back("  /models            List available models", LineStyle::Plain);
       transcript.emplace_back("  /model [id]        Switch model or open picker", LineStyle::Plain);
       transcript.emplace_back("  /todos             Show current todo list", LineStyle::Plain);
+      transcript.emplace_back("  /pinned            Show pinned context messages",
+                              LineStyle::Plain);
       transcript.emplace_back("  /sessions [id]     List or resume session (/session new)",
                               LineStyle::Plain);
       transcript.emplace_back("  /status            Show current provider, model, and tools",
@@ -304,6 +306,8 @@ struct TuiApp::Impl {
       }
     } else if (cmd == "/todos") {
       append_lines(backend->list_todos());
+    } else if (cmd == "/pinned") {
+      append_lines(backend->list_pinned());
     } else if (cmd == "/sessions" || cmd == "/session") {
       std::string id;
       stream >> id;
@@ -578,8 +582,8 @@ struct TuiApp::Impl {
       return;
     }
     static const std::vector<std::string> kCommands = {
-        "/clear",   "/config",   "/exit",     "/help",   "/model", "/models", "/quit",
-        "/session", "/sessions", "/settings", "/status", "/todos", "/tools"};
+        "/clear", "/config",  "/exit",     "/help",     "/model",  "/models", "/pinned",
+        "/quit",  "/session", "/sessions", "/settings", "/status", "/todos",  "/tools"};
     std::vector<std::string> matches;
     for (const auto& cmd : kCommands) {
       if (cmd.starts_with(text)) {

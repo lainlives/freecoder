@@ -25,6 +25,9 @@ class Backend {
   [[nodiscard]] virtual std::vector<std::string> list_models() = 0;
   [[nodiscard]] virtual std::vector<std::string> list_todos() = 0;
 
+  /// Human-readable list of the session's pinned context messages (`/pinned`).
+  [[nodiscard]] virtual std::vector<std::string> list_pinned() = 0;
+
   /// Human-readable list of recent sessions, most recently active first, for
   /// the `/sessions` command.
   [[nodiscard]] virtual std::vector<std::string> list_sessions() = 0;

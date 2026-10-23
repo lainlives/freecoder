@@ -11,6 +11,8 @@
 namespace freecoder::agent {
 namespace {
 
+using json = nlohmann::json;
+
 /// Approximate tokens for a single string (chars / 4, rounded up).
 [[nodiscard]] std::size_t estimate_string_tokens(const std::string& text) {
   return (text.size() + 3) / 4;
@@ -87,7 +89,8 @@ core::Result<plugin::ToolResult> Agent::invoke_tool(const ToolCall& call, const 
   if (deps_.scheduler != nullptr) {
     auto future = deps_.scheduler->submit(
         [this, tool, call, cancellation]() -> core::Result<plugin::ToolResult> {
-          plugin::ToolContext ctx{deps_.config, deps_.bus, cancellation, deps_.model, deps_.tools};
+          plugin::ToolContext ctx{deps_.config, deps_.bus,     cancellation, deps_.model,
+                                  deps_.tools,  deps_.session, &session_id_};
           return tool->invoke(call.arguments, ctx);
         });
     auto result = future.get_for(config.tool_timeout);
@@ -97,7 +100,8 @@ core::Result<plugin::ToolResult> Agent::invoke_tool(const ToolCall& call, const 
     return std::move(*result);  // Result<ToolResult>
   }
 
-  plugin::ToolContext ctx{deps_.config, deps_.bus, cancellation, deps_.model, deps_.tools};
+  plugin::ToolContext ctx{deps_.config, deps_.bus,     cancellation, deps_.model,
+                          deps_.tools,  deps_.session, &session_id_};
   return tool->invoke(call.arguments, ctx);
 }
 
@@ -154,7 +158,50 @@ core::Result<AgentRun> Agent::run(std::vector<Message> initial, const AgentConfi
     emit("agent.step", {{"step", step}, {"state", "planning"}});
 
     GenerateRequest request;
-    request.messages = transcript_;
+    // Build request messages with pinned messages inserted before most recent user prompt
+    std::vector<Message> request_messages = transcript_;
+    if (deps_.session != nullptr) {
+      // Get pinned messages from session metadata
+      auto metadata_result = deps_.session->metadata(session_id_);
+      if (metadata_result && metadata_result->is_object()) {
+        auto metadata = *metadata_result;
+        json pinned_json = metadata.value("pinned_messages", json::array());
+        if (pinned_json.is_array()) {
+          // Convert JSON messages to Message objects
+          std::vector<Message> pinned_messages;
+          for (const auto& item : pinned_json) {
+            if (item.is_object()) {
+              try {
+                Message msg;
+                from_json(item, msg);
+                pinned_messages.push_back(std::move(msg));
+              } catch (const nlohmann::json::exception&) {
+                continue;
+              }
+            }
+          }
+
+          // Insert pinned messages before the most recent user message
+          if (!pinned_messages.empty() && !request_messages.empty()) {
+            // Find the last user message in transcript
+            auto last_user_it =
+                std::find_if(request_messages.rbegin(), request_messages.rend(),
+                             [](const Message& m) { return m.role == agent::Role::User; });
+            if (last_user_it != request_messages.rend()) {
+              // Insert pinned messages before the last user message
+              // (`base()` points one past the found element).
+              auto insert_pos = std::prev(last_user_it.base());
+              request_messages.insert(insert_pos, pinned_messages.begin(), pinned_messages.end());
+            } else {
+              // No user message found, append at end
+              request_messages.insert(request_messages.end(), pinned_messages.begin(),
+                                      pinned_messages.end());
+            }
+          }
+        }
+      }
+    }
+    request.messages = request_messages;
     request.tools = tools;
     request.model = config.model;
     request.options = config.options;

@@ -314,5 +314,57 @@ TEST(Session, ContinuesAcrossTurns) {
   EXPECT_EQ(stored->size(), 4U);
 }
 
+TEST(Session, PinnedMessagesEnterRequestBeforeLatestUserTurn) {
+  auto session = SessionStore::in_memory();
+  auto session_id = session->create_session();
+  ASSERT_TRUE(session_id.has_value());
+
+  Message prior_question = Message::text_message(Role::User, "old question");
+  prior_question.id = "m_old_q";
+  Message prior_answer = Message::text_message(Role::Assistant, "old answer");
+  prior_answer.id = "m_old_a";
+  ASSERT_TRUE(session->append(*session_id, prior_question));
+  ASSERT_TRUE(session->append(*session_id, prior_answer));
+
+  Message pinned = Message::text_message(Role::User, "PINNED NOTE");
+  pinned.id = "m_pinned";
+  nlohmann::json metadata = {{"pinned_messages", nlohmann::json::array({pinned})}};
+  ASSERT_TRUE(session->update_metadata(*session_id, std::move(metadata)));
+
+  CapturingModel model;
+  Agent agent(AgentDependencies{.model = &model, .session = session.get()});
+  AgentConfig config;
+  config.model = "capture";
+  config.session_id = *session_id;
+
+  std::vector<Message> initial{prior_question, prior_answer};
+  initial.push_back(Message::text_message(Role::User, "new question"));
+
+  auto run = agent.run(std::move(initial), config);
+  ASSERT_TRUE(run.has_value());
+  ASSERT_EQ(run->state, AgentState::Done);
+
+  const auto requests = model.requests();
+  ASSERT_EQ(requests.size(), 1U);
+  const auto& messages = requests.front();
+  ASSERT_EQ(messages.size(), 4U);
+  EXPECT_EQ(messages[0].text(), "old question");
+  EXPECT_EQ(messages[1].text(), "old answer");
+  EXPECT_EQ(messages[2].text(), "PINNED NOTE");
+  EXPECT_EQ(messages[3].text(), "new question");
+
+  // Pins are request-only: they must not leak into the transcript or store.
+  for (const auto& message : run->transcript) {
+    EXPECT_NE(message.text(), "PINNED NOTE");
+  }
+  auto stored = session->messages(*session_id);
+  ASSERT_TRUE(stored.has_value());
+  // Old question, old answer, new question, and the assistant reply.
+  EXPECT_EQ(stored->size(), 4U);
+  for (const auto& message : *stored) {
+    EXPECT_NE(message.text(), "PINNED NOTE");
+  }
+}
+
 }  // namespace
 }  // namespace freecoder::agent

@@ -17,6 +17,7 @@ class Config;
 
 namespace freecoder::agent {
 class ModelProvider;
+class SessionStore;
 }  // namespace freecoder::agent
 
 namespace freecoder::plugin {
@@ -36,6 +37,8 @@ struct ToolContext {
   /// (e.g. `task`). Null when the tool is invoked outside an agent loop.
   agent::ModelProvider* model = nullptr;
   ToolRegistry* tools = nullptr;
+  agent::SessionStore* session = nullptr;
+  const std::string* session_id = nullptr;
 
   /// Cooperative cancellation check; long-running tools should poll this.
   [[nodiscard]] bool is_cancelled() const noexcept { return cancellation.is_cancelled(); }

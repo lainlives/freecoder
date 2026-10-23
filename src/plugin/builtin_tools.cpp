@@ -27,6 +27,8 @@
 #endif
 
 #include "../detail/json_util.hpp"
+#include "freecoder/agent/message.hpp"
+#include "freecoder/agent/session.hpp"
 #include "freecoder/core/diff.hpp"
 #include "freecoder/plugin/registry.hpp"
 #include "freecoder/plugin/tool.hpp"
@@ -863,6 +865,210 @@ core::Status register_todo_tools(ToolRegistry& registry) {
       descriptor("todo.read", "Read todos", "Return the current session todo list.", json::object(),
                  json::array(), {"state"}),
       [store](const json& input, ToolContext& ctx) { return todo_read(input, ctx, store); })));
+  return {};
+}
+
+namespace {
+
+// --- Pinned context ----------------------------------------------------------
+
+constexpr std::size_t kMaxPinnedMessages = 5;
+
+using agent::Message;
+using agent::Role;
+
+/// Load the session's pinned-message array, validating the session context.
+[[nodiscard]] core::Result<json> load_pinned(const ToolContext& ctx) {
+  if (ctx.session == nullptr || ctx.session_id == nullptr) {
+    return core::fail(core::ErrorCode::FailedPrecondition, "pin tools require a session context");
+  }
+  auto metadata = ctx.session->metadata(*ctx.session_id);
+  if (!metadata) {
+    return std::unexpected(metadata.error());
+  }
+  if (!metadata->is_object()) {
+    return core::fail(core::ErrorCode::FailedPrecondition, "session metadata is not an object");
+  }
+  json pinned = metadata->value("pinned_messages", json::array());
+  if (!pinned.is_array()) {
+    return core::fail(core::ErrorCode::FailedPrecondition,
+                      "session pinned_messages metadata is not an array");
+  }
+  return pinned;
+}
+
+/// Persist the pinned-message array into the session metadata.
+[[nodiscard]] core::Status store_pinned(const ToolContext& ctx, const json& pinned) {
+  auto metadata = ctx.session->metadata(*ctx.session_id);
+  if (!metadata) {
+    return std::unexpected(metadata.error());
+  }
+  (*metadata)["pinned_messages"] = pinned;
+  return ctx.session->update_metadata(*ctx.session_id, std::move(*metadata));
+}
+
+/// True when a pinned entry carries the given non-empty message id.
+[[nodiscard]] bool pinned_entry_matches(const json& entry, const std::string& id) {
+  if (id.empty() || !entry.is_object()) {
+    return false;
+  }
+  const auto found = entry.find("id");
+  return found != entry.end() && found->is_string() && found->get<std::string>() == id;
+}
+
+[[nodiscard]] core::Result<ToolResult> pin_message_tool(const json& input, ToolContext& ctx) {
+  auto pinned = load_pinned(ctx);
+  if (!pinned) {
+    return std::unexpected(pinned.error());
+  }
+
+  Message message;
+  if (input.contains("message_id")) {
+    auto id = require_string(input, "message_id");
+    if (!id) {
+      return std::unexpected(id.error());
+    }
+    auto messages = ctx.session->messages(*ctx.session_id);
+    if (!messages) {
+      return std::unexpected(messages.error());
+    }
+    const auto found = std::find_if(messages->begin(), messages->end(),
+                                    [&](const Message& entry) { return entry.id == *id; });
+    if (found == messages->end()) {
+      return core::fail(core::ErrorCode::NotFound, "no message with id '" + *id + "'");
+    }
+    message = *found;
+  } else if (input.contains("text")) {
+    auto text = require_string(input, "text");
+    if (!text) {
+      return std::unexpected(text.error());
+    }
+    message = Message::text_message(Role::User, std::move(*text));
+  } else {
+    auto messages = ctx.session->messages(*ctx.session_id);
+    if (!messages) {
+      return std::unexpected(messages.error());
+    }
+    const auto found = std::find_if(messages->rbegin(), messages->rend(),
+                                    [](const Message& entry) { return entry.role == Role::User; });
+    if (found == messages->rend()) {
+      return core::fail(core::ErrorCode::NotFound,
+                        "no user message to pin; pass 'message_id' or 'text'");
+    }
+    message = *found;
+  }
+
+  if (message.id.empty()) {
+    message.id = agent::make_id("msg");
+  }
+
+  // Re-pinning refreshes a message's position in the eviction order.
+  pinned->erase(
+      std::remove_if(pinned->begin(), pinned->end(),
+                     [&](const json& entry) { return pinned_entry_matches(entry, message.id); }),
+      pinned->end());
+  pinned->push_back(message);
+  if (pinned->size() > kMaxPinnedMessages) {
+    const auto excess = static_cast<json::difference_type>(pinned->size() - kMaxPinnedMessages);
+    pinned->erase(pinned->begin(), pinned->begin() + excess);
+  }
+
+  if (auto status = store_pinned(ctx, *pinned); !status) {
+    return std::unexpected(status.error());
+  }
+  return ToolResult{.output = json{{"pinned", *pinned}, {"count", pinned->size()}}};
+}
+
+[[nodiscard]] core::Result<ToolResult> unpin_message_tool(const json& input, ToolContext& ctx) {
+  auto pinned = load_pinned(ctx);
+  if (!pinned) {
+    return std::unexpected(pinned.error());
+  }
+
+  bool removed = false;
+  if (input.contains("message_id")) {
+    auto id = require_string(input, "message_id");
+    if (!id) {
+      return std::unexpected(id.error());
+    }
+    const auto before = pinned->size();
+    pinned->erase(
+        std::remove_if(pinned->begin(), pinned->end(),
+                       [&](const json& entry) { return pinned_entry_matches(entry, *id); }),
+        pinned->end());
+    removed = pinned->size() != before;
+  } else if (input.contains("index")) {
+    if (!input.at("index").is_number_integer()) {
+      return core::fail(core::ErrorCode::InvalidArgument, "expected an integer field 'index'");
+    }
+    const auto index = input.at("index").get<std::int64_t>();
+    if (index < 0 || static_cast<std::size_t>(index) >= pinned->size()) {
+      return core::fail(core::ErrorCode::NotFound, "pinned message index out of range");
+    }
+    pinned->erase(pinned->begin() + index);
+    removed = true;
+  } else {
+    return core::fail(core::ErrorCode::InvalidArgument,
+                      "pass 'message_id' or 'index' to select a pinned message");
+  }
+
+  if (!removed) {
+    return core::fail(core::ErrorCode::NotFound, "no pinned message matched");
+  }
+  if (auto status = store_pinned(ctx, *pinned); !status) {
+    return std::unexpected(status.error());
+  }
+  return ToolResult{.output = json{{"pinned", *pinned}, {"count", pinned->size()}}};
+}
+
+[[nodiscard]] core::Result<ToolResult> list_pinned_tool(const json&, ToolContext& ctx) {
+  auto pinned = load_pinned(ctx);
+  if (!pinned) {
+    return std::unexpected(pinned.error());
+  }
+  return ToolResult{.output = json{{"pinned", *pinned}, {"count", pinned->size()}}};
+}
+
+[[nodiscard]] core::Result<ToolResult> clear_pinned_tool(const json&, ToolContext& ctx) {
+  auto pinned = load_pinned(ctx);  // also validates the session context
+  if (!pinned) {
+    return std::unexpected(pinned.error());
+  }
+  if (auto status = store_pinned(ctx, json::array()); !status) {
+    return std::unexpected(status.error());
+  }
+  return ToolResult{.output = json{{"status", "cleared"}, {"count", 0}}};
+}
+
+}  // namespace
+
+core::Status register_pin_tools(ToolRegistry& registry) {
+  FREECODER_TRY(registry.add(make_tool(
+      descriptor("pin.message", "Pin message",
+                 "Pin a message into the model context. Pass 'message_id' to pin a stored "
+                 "message, 'text' to pin new text, or neither to pin the most recent user "
+                 "message. At most five messages stay pinned; pinning a sixth evicts the "
+                 "oldest.",
+                 {{"message_id", {{"type", "string"}}}, {"text", {{"type", "string"}}}},
+                 json::array(), {"state"}),
+      pin_message_tool)));
+  FREECODER_TRY(registry.add(
+      make_tool(descriptor("unpin.message", "Unpin message",
+                           "Remove one pinned message, selected by 'message_id' or by its 0-based "
+                           "'index' in the pinned list.",
+                           {{"message_id", {{"type", "string"}}}, {"index", {{"type", "integer"}}}},
+                           json::array(), {"state"}),
+                unpin_message_tool)));
+  FREECODER_TRY(registry.add(
+      make_tool(descriptor("list.pinned", "List pinned messages",
+                           "List the messages currently pinned into the model context.",
+                           json::object(), json::array(), {"state"}),
+                list_pinned_tool)));
+  FREECODER_TRY(
+      registry.add(make_tool(descriptor("clear.pinned", "Clear pinned messages",
+                                        "Remove every pinned message from the model context.",
+                                        json::object(), json::array(), {"state"}),
+                             clear_pinned_tool)));
   return {};
 }
 

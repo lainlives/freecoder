@@ -103,7 +103,8 @@ void register_builtin_tools(freecoder::sdk::Client& client) {
                              freecoder::plugin::register_search_tools(registry),
                              freecoder::plugin::register_shell_tools(registry),
                              freecoder::plugin::register_todo_tools(registry),
-                             freecoder::sdk::register_task_tools(registry)}) {
+                             freecoder::sdk::register_task_tools(registry),
+                             freecoder::plugin::register_pin_tools(registry)}) {
     if (!status) {
       freecoder::core::Log::logger()->warn("built-in tools unavailable: {}",
                                            status.error().message());
