@@ -1056,12 +1056,12 @@ core::Status register_pin_tools(ToolRegistry& registry) {
                            json::array(), {"state"}),
                 unpin_message_tool)));
   FREECODER_TRY(registry.add(
-      make_tool(descriptor("list.pinned", "List pinned messages",
+      make_tool(descriptor("pinned.list", "List pinned messages",
                            "List the messages currently pinned into the model context.",
                            json::object(), json::array(), {"state"}),
                 list_pinned_tool)));
   FREECODER_TRY(
-      registry.add(make_tool(descriptor("clear.pinned", "Clear pinned messages",
+      registry.add(make_tool(descriptor("pinned.clear", "Clear pinned messages",
                                         "Remove every pinned message from the model context.",
                                         json::object(), json::array(), {"state"}),
                              clear_pinned_tool)));

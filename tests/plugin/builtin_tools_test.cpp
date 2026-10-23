@@ -284,7 +284,7 @@ TEST_F(BuiltinToolsTest, TodoWriteEmitsUpdatedEvent) {
 
 TEST_F(BuiltinToolsTest, PinToolsRequireSessionContext) {
   ToolContext bare;
-  for (const char* id : {"pin.message", "unpin.message", "list.pinned", "clear.pinned"}) {
+  for (const char* id : {"pin.message", "unpin.message", "pinned.list", "pinned.clear"}) {
     auto result = invoke(id, nlohmann::json::object(), bare);
     ASSERT_FALSE(result.has_value()) << id;
     EXPECT_EQ(result.error().code(), core::ErrorCode::FailedPrecondition) << id;
@@ -352,7 +352,7 @@ TEST_F(BuiltinToolsTest, PinCapsAtFiveEvictingOldest) {
     ASSERT_TRUE(pinned.has_value()) << pinned.error().message();
   }
 
-  auto listing = invoke("list.pinned", nlohmann::json::object(), context);
+  auto listing = invoke("pinned.list", nlohmann::json::object(), context);
   ASSERT_TRUE(listing.has_value()) << listing.error().message();
   EXPECT_EQ(listing->output.at("count"), 5);
   const auto& pinned = listing->output.at("pinned");
@@ -366,11 +366,11 @@ TEST_F(BuiltinToolsTest, ClearPinnedRemovesAll) {
   ASSERT_TRUE(invoke("pin.message", {{"text", "note a"}}, context).has_value());
   ASSERT_TRUE(invoke("pin.message", {{"text", "note b"}}, context).has_value());
 
-  auto cleared = invoke("clear.pinned", nlohmann::json::object(), context);
+  auto cleared = invoke("pinned.clear", nlohmann::json::object(), context);
   ASSERT_TRUE(cleared.has_value()) << cleared.error().message();
   EXPECT_EQ(cleared->output.at("status"), "cleared");
 
-  auto after = invoke("list.pinned", nlohmann::json::object(), context);
+  auto after = invoke("pinned.list", nlohmann::json::object(), context);
   ASSERT_TRUE(after.has_value());
   EXPECT_EQ(after->output.at("count"), 0);
 }

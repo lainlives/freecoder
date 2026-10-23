@@ -118,8 +118,8 @@ pinned messages (injected before the latest user turn):
   [1] user: remember the API key lives in .env
 ```
 
-Pins are managed by the `pin.message` / `unpin.message` / `list.pinned` /
-`clear.pinned` tools (at most five are kept; pinning a sixth evicts the
+Pins are managed by the `pin.message` / `unpin.message` / `pinned.list` /
+`pinned.clear` tools (at most five are kept; pinning a sixth evicts the
 oldest). The remote backend reports that pinned context is managed by the
 server.
 
