@@ -170,6 +170,8 @@ core::Result<plugin::ToolResult> Client::call_tool(std::string_view id, const nl
   if (!tool) {
     return core::fail(core::ErrorCode::NotFound, "unknown tool: " + std::string(id));
   }
+  // The session store is exposed to tools, but `call_tool` has no active
+  // session id; session-bound tools report a precondition error instead.
   plugin::ToolContext ctx{&config_,        bus_,   std::move(cancellation), nullptr, &tools_,
                           session_store(), nullptr};
   return tool->invoke(input, ctx);

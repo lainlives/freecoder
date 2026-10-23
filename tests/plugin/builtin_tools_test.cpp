@@ -4,6 +4,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <memory>
 #include <nlohmann/json.hpp>
 #include <sstream>
 #include <string>
@@ -30,6 +31,13 @@ class BuiltinToolsTest : public ::testing::Test {
     (void)register_search_tools(registry_);
     (void)register_shell_tools(registry_);
     (void)register_todo_tools(registry_);
+    (void)register_pin_tools(registry_);
+    session_ = agent::SessionStore::in_memory();
+    auto created = session_->create_session();
+    EXPECT_TRUE(created.has_value());
+    if (created) {
+      session_id_ = *created;
+    }
     dir_ = fs::temp_directory_path() /
            ("freecoder-tools-" + std::to_string(::getpid()) + "-" + std::to_string(counter_++));
     fs::create_directories(dir_);
@@ -52,13 +60,34 @@ class BuiltinToolsTest : public ::testing::Test {
   }
 
   core::Result<ToolResult> invoke(const std::string& id, const nlohmann::json& input) {
-    auto tool = registry_.find(id);
     ToolContext context;
+    return invoke(id, input, context);
+  }
+
+  core::Result<ToolResult> invoke(const std::string& id, const nlohmann::json& input,
+                                  ToolContext& context) {
+    auto tool = registry_.find(id);
+    if (tool == nullptr) {
+      return core::fail(core::ErrorCode::NotFound, "no such tool: " + id);
+    }
     return tool->invoke(input, context);
   }
 
+  /// Tool context bound to the in-memory session created in `SetUp`.
+  ToolContext session_context() {
+    ToolContext context;
+    context.session = session_.get();
+    context.session_id = &session_id_;
+    return context;
+  }
+
+  agent::SessionStore& session() { return *session_; }
+  [[nodiscard]] const std::string& session_id() const { return session_id_; }
+
   ToolRegistry registry_;
   fs::path dir_;
+  std::unique_ptr<agent::SessionStore> session_;
+  std::string session_id_;
   static int counter_;
 };
 
@@ -241,142 +270,107 @@ TEST_F(BuiltinToolsTest, TodoWriteEmitsUpdatedEvent) {
 
 // --- Pinned context tools ----------------------------------------------------
 
-/// A text message carrying an explicit id (sessions store ids; bare
-/// `text_message` calls do not assign one).
+/// A text message carrying an explicit id (bare `text_message` calls do not
+/// assign one).
 [[nodiscard]] agent::Message id_message(agent::Role role, std::string text, std::string id) {
   auto message = agent::Message::text_message(role, std::move(text));
   message.id = std::move(id);
   return message;
 }
 
-/// Build a tool context exposing `store`/`session` to the pin tools.
-[[nodiscard]] ToolContext pin_context(agent::SessionStore& store, const std::string& session) {
-  ToolContext context;
-  context.session = &store;
-  context.session_id = &session;
-  return context;
-}
-
-[[nodiscard]] core::Result<ToolResult> invoke_tool(ToolRegistry& registry, const std::string& id,
-                                                   const nlohmann::json& input,
-                                                   ToolContext& context) {
-  auto tool = registry.find(id);
-  if (tool == nullptr) {
-    return core::fail(core::ErrorCode::NotFound, "no such tool: " + id);
-  }
-  return tool->invoke(input, context);
-}
-
 [[nodiscard]] std::string pinned_text(const nlohmann::json& entry) {
   return entry.at("parts").at(0).at("text").get<std::string>();
 }
 
-TEST(BuiltinPinTools, RequireSessionContext) {
-  ToolRegistry registry;
-  ASSERT_TRUE(register_pin_tools(registry).has_value());
-
+TEST_F(BuiltinToolsTest, PinToolsRequireSessionContext) {
   ToolContext bare;
   for (const char* id : {"pin.message", "unpin.message", "list.pinned", "clear.pinned"}) {
-    auto result = invoke_tool(registry, id, nlohmann::json::object(), bare);
+    auto result = invoke(id, nlohmann::json::object(), bare);
     ASSERT_FALSE(result.has_value()) << id;
     EXPECT_EQ(result.error().code(), core::ErrorCode::FailedPrecondition) << id;
   }
 }
 
-TEST(BuiltinPinTools, RePinningSameMessageDoesNotDuplicate) {
-  auto store = agent::SessionStore::in_memory();
-  auto session = store->create_session();
-  ASSERT_TRUE(session.has_value());
-  ASSERT_TRUE(store->append(*session, id_message(agent::Role::User, "first", "m1")));
-  ASSERT_TRUE(store->append(*session, id_message(agent::Role::User, "second", "m2")));
+TEST_F(BuiltinToolsTest, PinLastUserMessageRefreshesInsteadOfDuplicating) {
+  ASSERT_TRUE(session().append(session_id(), id_message(agent::Role::User, "first", "m1")));
+  ASSERT_TRUE(session().append(session_id(), id_message(agent::Role::User, "second", "m2")));
 
-  ToolRegistry registry;
-  ASSERT_TRUE(register_pin_tools(registry).has_value());
-  auto context = pin_context(*store, *session);
-
-  auto first = invoke_tool(registry, "pin.message", nlohmann::json::object(), context);
+  auto context = session_context();
+  auto first = invoke("pin.message", nlohmann::json::object(), context);
   ASSERT_TRUE(first.has_value()) << first.error().message();
   EXPECT_EQ(first->output.at("count"), 1);
 
-  auto second = invoke_tool(registry, "pin.message", nlohmann::json::object(), context);
+  auto second = invoke("pin.message", nlohmann::json::object(), context);
   ASSERT_TRUE(second.has_value()) << second.error().message();
   EXPECT_EQ(second->output.at("count"), 1);
 
-  auto metadata = store->metadata(*session);
+  auto metadata = session().metadata(session_id());
   ASSERT_TRUE(metadata.has_value());
   ASSERT_EQ(metadata->at("pinned_messages").size(), 1U);
   EXPECT_EQ(pinned_text(metadata->at("pinned_messages").at(0)), "second");
   EXPECT_EQ(metadata->at("pinned_messages").at(0).at("id"), "m2");
 }
 
-TEST(BuiltinPinTools, UnpinByMessageIdAndIndex) {
-  auto store = agent::SessionStore::in_memory();
-  auto session = store->create_session();
-  ASSERT_TRUE(session.has_value());
-  ASSERT_TRUE(store->append(*session, id_message(agent::Role::User, "one", "m1")));
-  ASSERT_TRUE(store->append(*session, id_message(agent::Role::User, "two", "m2")));
+TEST_F(BuiltinToolsTest, UnpinByMessageIdAndIndex) {
+  ASSERT_TRUE(session().append(session_id(), id_message(agent::Role::User, "one", "m1")));
+  ASSERT_TRUE(session().append(session_id(), id_message(agent::Role::User, "two", "m2")));
 
-  ToolRegistry registry;
-  ASSERT_TRUE(register_pin_tools(registry).has_value());
-  auto context = pin_context(*store, *session);
+  auto context = session_context();
+  ASSERT_TRUE(invoke("pin.message", {{"message_id", "m1"}}, context).has_value());
+  ASSERT_TRUE(invoke("pin.message", {{"message_id", "m2"}}, context).has_value());
 
-  ASSERT_TRUE(invoke_tool(registry, "pin.message", {{"message_id", "m1"}}, context).has_value());
-  ASSERT_TRUE(invoke_tool(registry, "pin.message", {{"message_id", "m2"}}, context).has_value());
-
-  auto by_id = invoke_tool(registry, "unpin.message", {{"message_id", "m1"}}, context);
+  auto by_id = invoke("unpin.message", {{"message_id", "m1"}}, context);
   ASSERT_TRUE(by_id.has_value()) << by_id.error().message();
   EXPECT_EQ(by_id->output.at("count"), 1);
   {
-    auto metadata = store->metadata(*session);
+    auto metadata = session().metadata(session_id());
     ASSERT_TRUE(metadata.has_value());
     EXPECT_EQ(pinned_text(metadata->at("pinned_messages").at(0)), "two");
   }
 
-  auto by_index = invoke_tool(registry, "unpin.message", {{"index", 0}}, context);
+  auto by_index = invoke("unpin.message", {{"index", 0}}, context);
   ASSERT_TRUE(by_index.has_value()) << by_index.error().message();
   EXPECT_EQ(by_index->output.at("count"), 0);
 
-  auto missing = invoke_tool(registry, "unpin.message", {{"index", 0}}, context);
+  auto missing = invoke("unpin.message", {{"index", 0}}, context);
   ASSERT_FALSE(missing.has_value());
   EXPECT_EQ(missing.error().code(), core::ErrorCode::NotFound);
 
-  auto bad_index = invoke_tool(registry, "unpin.message", {{"index", "x"}}, context);
+  auto bad_index = invoke("unpin.message", {{"index", "x"}}, context);
   ASSERT_FALSE(bad_index.has_value());
   EXPECT_EQ(bad_index.error().code(), core::ErrorCode::InvalidArgument);
 
-  auto no_selector = invoke_tool(registry, "unpin.message", nlohmann::json::object(), context);
+  auto no_selector = invoke("unpin.message", nlohmann::json::object(), context);
   ASSERT_FALSE(no_selector.has_value());
   EXPECT_EQ(no_selector.error().code(), core::ErrorCode::InvalidArgument);
 }
 
-TEST(BuiltinPinTools, CapsAtFiveEvictingOldestAndClears) {
-  auto store = agent::SessionStore::in_memory();
-  auto session = store->create_session();
-  ASSERT_TRUE(session.has_value());
-
-  ToolRegistry registry;
-  ASSERT_TRUE(register_pin_tools(registry).has_value());
-  auto context = pin_context(*store, *session);
-
+TEST_F(BuiltinToolsTest, PinCapsAtFiveEvictingOldest) {
+  auto context = session_context();
   for (int i = 0; i < 6; ++i) {
-    auto pinned =
-        invoke_tool(registry, "pin.message", {{"text", "note " + std::to_string(i)}}, context);
+    auto pinned = invoke("pin.message", {{"text", "note " + std::to_string(i)}}, context);
     ASSERT_TRUE(pinned.has_value()) << pinned.error().message();
   }
 
-  auto listing = invoke_tool(registry, "list.pinned", nlohmann::json::object(), context);
+  auto listing = invoke("list.pinned", nlohmann::json::object(), context);
   ASSERT_TRUE(listing.has_value()) << listing.error().message();
   EXPECT_EQ(listing->output.at("count"), 5);
   const auto& pinned = listing->output.at("pinned");
   ASSERT_EQ(pinned.size(), 5U);
   EXPECT_EQ(pinned_text(pinned.at(0)), "note 1");  // "note 0" was evicted.
   EXPECT_EQ(pinned_text(pinned.at(4)), "note 5");
+}
 
-  auto cleared = invoke_tool(registry, "clear.pinned", nlohmann::json::object(), context);
+TEST_F(BuiltinToolsTest, ClearPinnedRemovesAll) {
+  auto context = session_context();
+  ASSERT_TRUE(invoke("pin.message", {{"text", "note a"}}, context).has_value());
+  ASSERT_TRUE(invoke("pin.message", {{"text", "note b"}}, context).has_value());
+
+  auto cleared = invoke("clear.pinned", nlohmann::json::object(), context);
   ASSERT_TRUE(cleared.has_value()) << cleared.error().message();
   EXPECT_EQ(cleared->output.at("status"), "cleared");
 
-  auto after = invoke_tool(registry, "list.pinned", nlohmann::json::object(), context);
+  auto after = invoke("list.pinned", nlohmann::json::object(), context);
   ASSERT_TRUE(after.has_value());
   EXPECT_EQ(after->output.at("count"), 0);
 }

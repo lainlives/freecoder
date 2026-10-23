@@ -68,6 +68,24 @@ void append_message(std::vector<StyledLine>& lines, const agent::Message& messag
   }
 }
 
+/// One-line preview of a pinned message's text. `message` is the JSON
+/// round-trip of an `agent::Message` (see `agent::to_json`).
+[[nodiscard]] std::string pinned_preview(const json& message, std::size_t max_chars = 72) {
+  std::string text;
+  if (message.is_object()) {
+    for (const auto& part : message.value("parts", json::array())) {
+      if (part.is_object() && part.value("kind", std::string{}) == "text") {
+        text += part.value("text", std::string{});
+      }
+    }
+  }
+  std::replace(text.begin(), text.end(), '\n', ' ');
+  if (text.size() > max_chars) {
+    text = text.substr(0, max_chars) + "...";
+  }
+  return text;
+}
+
 // --- Setting helpers ---------------------------------------------------------
 
 /// Render a todo list (`[{content, status, priority}]`) as display lines.
@@ -95,24 +113,6 @@ void append_message(std::vector<StyledLine>& lines, const agent::Message& messag
     lines.push_back(std::move(line));
   }
   return lines;
-}
-
-/// One-line preview of a pinned message's text. `message` is the JSON
-/// round-trip of an `agent::Message` (see `agent::to_json`).
-[[nodiscard]] std::string pinned_preview(const json& message, std::size_t max_chars = 72) {
-  std::string text;
-  if (message.is_object()) {
-    for (const auto& part : message.value("parts", json::array())) {
-      if (part.is_object() && part.value("kind", std::string{}) == "text") {
-        text += part.value("text", std::string{});
-      }
-    }
-  }
-  std::replace(text.begin(), text.end(), '\n', ' ');
-  if (text.size() > max_chars) {
-    text = text.substr(0, max_chars) + "...";
-  }
-  return text;
 }
 
 /// Render a config value (or the prototype default) as a string.

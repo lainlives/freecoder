@@ -782,94 +782,6 @@ core::Result<ToolResult> todo_read(const json&, ToolContext&,
   return ToolResult{.output = std::move(out)};
 }
 
-}  // namespace
-
-core::Status register_file_tools(ToolRegistry& registry) {
-  FREECODER_TRY(registry.add(
-      make_tool(descriptor("file.read", "Read file", "Read a text file and return its contents.",
-                           {{"path", {{"type", "string"}}}}, json::array({"path"})),
-                read_tool)));
-  FREECODER_TRY(registry.add(
-      make_tool(descriptor("file.write", "Write file",
-                           "Write text to a file, replacing its contents; returns a unified diff.",
-                           {{"path", {{"type", "string"}}}, {"content", {{"type", "string"}}}},
-                           json::array({"path", "content"})),
-                write_tool)));
-  FREECODER_TRY(registry.add(make_tool(
-      descriptor("file.edit", "Edit file",
-                 "Replace an exact string in a file; returns a unified diff of the change.",
-                 {{"path", {{"type", "string"}}},
-                  {"old_string", {{"type", "string"}}},
-                  {"new_string", {{"type", "string"}}}},
-                 json::array({"path", "old_string", "new_string"})),
-      edit_tool)));
-  FREECODER_TRY(registry.add(
-      make_tool(descriptor("file.list", "List directory", "List the entries of a directory.",
-                           {{"path", {{"type", "string"}}}}, json::array({"path"})),
-                list_tool)));
-  FREECODER_TRY(registry.add(make_tool(
-      descriptor("file.patch", "Apply patch", "Apply a unified diff to the file(s) it names.",
-                 {{"patch", {{"type", "string"}}}, {"path", {{"type", "string"}}}},
-                 json::array({"patch"})),
-      patch_tool)));
-  return {};
-}
-
-core::Status register_shell_tools(ToolRegistry& registry) {
-  FREECODER_TRY(registry.add(make_tool(
-      descriptor("shell.run", "Run shell command",
-                 "Run a command via /bin/sh and capture its combined output.",
-                 {{"command", {{"type", "string"}}}, {"timeout_ms", {{"type", "integer"}}}},
-                 json::array({"command"}), {"shell"}),
-      shell_run_tool)));
-  return {};
-}
-
-core::Status register_search_tools(ToolRegistry& registry) {
-  FREECODER_TRY(registry.add(
-      make_tool(descriptor("file.glob", "Glob files",
-                           "Find files by glob pattern (** matches across directories).",
-                           {{"pattern", {{"type", "string"}}},
-                            {"path", {{"type", "string"}}},
-                            {"max_results", {{"type", "integer"}}}},
-                           json::array({"pattern"})),
-                glob_tool)));
-  FREECODER_TRY(
-      registry.add(make_tool(descriptor("file.grep", "Search file contents",
-                                        "Search files under a directory for a regular expression.",
-                                        {{"pattern", {{"type", "string"}}},
-                                         {"path", {{"type", "string"}}},
-                                         {"glob", {{"type", "string"}}},
-                                         {"ignore_case", {{"type", "boolean"}}},
-                                         {"max_results", {{"type", "integer"}}}},
-                                        json::array({"pattern"})),
-                             grep_tool)));
-  return {};
-}
-
-core::Status register_todo_tools(ToolRegistry& registry) {
-  auto store = std::make_shared<TodoStore>();
-  json todo_item = {{"type", "object"},
-                    {"properties",
-                     {{"content", {{"type", "string"}}},
-                      {"status", {{"type", "string"}}},
-                      {"priority", {{"type", "string"}}}}},
-                    {"required", json::array({"content"})}};
-  FREECODER_TRY(registry.add(make_tool(
-      descriptor("todo.write", "Write todos",
-                 "Replace the session todo list with the provided items.",
-                 {{"todos", {{"type", "array"}, {"items", todo_item}}}}, json::array({"todos"}),
-                 {"state"}),
-      [store](const json& input, ToolContext& ctx) { return todo_write(input, ctx, store); })));
-  FREECODER_TRY(registry.add(make_tool(
-      descriptor("todo.read", "Read todos", "Return the current session todo list.", json::object(),
-                 json::array(), {"state"}),
-      [store](const json& input, ToolContext& ctx) { return todo_read(input, ctx, store); })));
-  return {};
-}
-
-namespace {
-
 // --- Pinned context ----------------------------------------------------------
 
 constexpr std::size_t kMaxPinnedMessages = 5;
@@ -1041,6 +953,90 @@ using agent::Role;
 }
 
 }  // namespace
+
+core::Status register_file_tools(ToolRegistry& registry) {
+  FREECODER_TRY(registry.add(
+      make_tool(descriptor("file.read", "Read file", "Read a text file and return its contents.",
+                           {{"path", {{"type", "string"}}}}, json::array({"path"})),
+                read_tool)));
+  FREECODER_TRY(registry.add(
+      make_tool(descriptor("file.write", "Write file",
+                           "Write text to a file, replacing its contents; returns a unified diff.",
+                           {{"path", {{"type", "string"}}}, {"content", {{"type", "string"}}}},
+                           json::array({"path", "content"})),
+                write_tool)));
+  FREECODER_TRY(registry.add(make_tool(
+      descriptor("file.edit", "Edit file",
+                 "Replace an exact string in a file; returns a unified diff of the change.",
+                 {{"path", {{"type", "string"}}},
+                  {"old_string", {{"type", "string"}}},
+                  {"new_string", {{"type", "string"}}}},
+                 json::array({"path", "old_string", "new_string"})),
+      edit_tool)));
+  FREECODER_TRY(registry.add(
+      make_tool(descriptor("file.list", "List directory", "List the entries of a directory.",
+                           {{"path", {{"type", "string"}}}}, json::array({"path"})),
+                list_tool)));
+  FREECODER_TRY(registry.add(make_tool(
+      descriptor("file.patch", "Apply patch", "Apply a unified diff to the file(s) it names.",
+                 {{"patch", {{"type", "string"}}}, {"path", {{"type", "string"}}}},
+                 json::array({"patch"})),
+      patch_tool)));
+  return {};
+}
+
+core::Status register_shell_tools(ToolRegistry& registry) {
+  FREECODER_TRY(registry.add(make_tool(
+      descriptor("shell.run", "Run shell command",
+                 "Run a command via /bin/sh and capture its combined output.",
+                 {{"command", {{"type", "string"}}}, {"timeout_ms", {{"type", "integer"}}}},
+                 json::array({"command"}), {"shell"}),
+      shell_run_tool)));
+  return {};
+}
+
+core::Status register_search_tools(ToolRegistry& registry) {
+  FREECODER_TRY(registry.add(
+      make_tool(descriptor("file.glob", "Glob files",
+                           "Find files by glob pattern (** matches across directories).",
+                           {{"pattern", {{"type", "string"}}},
+                            {"path", {{"type", "string"}}},
+                            {"max_results", {{"type", "integer"}}}},
+                           json::array({"pattern"})),
+                glob_tool)));
+  FREECODER_TRY(
+      registry.add(make_tool(descriptor("file.grep", "Search file contents",
+                                        "Search files under a directory for a regular expression.",
+                                        {{"pattern", {{"type", "string"}}},
+                                         {"path", {{"type", "string"}}},
+                                         {"glob", {{"type", "string"}}},
+                                         {"ignore_case", {{"type", "boolean"}}},
+                                         {"max_results", {{"type", "integer"}}}},
+                                        json::array({"pattern"})),
+                             grep_tool)));
+  return {};
+}
+
+core::Status register_todo_tools(ToolRegistry& registry) {
+  auto store = std::make_shared<TodoStore>();
+  json todo_item = {{"type", "object"},
+                    {"properties",
+                     {{"content", {{"type", "string"}}},
+                      {"status", {{"type", "string"}}},
+                      {"priority", {{"type", "string"}}}}},
+                    {"required", json::array({"content"})}};
+  FREECODER_TRY(registry.add(make_tool(
+      descriptor("todo.write", "Write todos",
+                 "Replace the session todo list with the provided items.",
+                 {{"todos", {{"type", "array"}, {"items", todo_item}}}}, json::array({"todos"}),
+                 {"state"}),
+      [store](const json& input, ToolContext& ctx) { return todo_write(input, ctx, store); })));
+  FREECODER_TRY(registry.add(make_tool(
+      descriptor("todo.read", "Read todos", "Return the current session todo list.", json::object(),
+                 json::array(), {"state"}),
+      [store](const json& input, ToolContext& ctx) { return todo_read(input, ctx, store); })));
+  return {};
+}
 
 core::Status register_pin_tools(ToolRegistry& registry) {
   FREECODER_TRY(registry.add(make_tool(

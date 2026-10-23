@@ -61,6 +61,7 @@ passing test suite.
 | MCP client: stdio + Streamable HTTP, tool bridging | ✅ |
 | GitHub App: OAuth device flow, ~50 REST tools | ✅ |
 | TUI: local + remote backends, chat view, tool panel, sessions | ✅ |
+| Pinned context: session metadata → request injection, `/pinned` | ✅ |
 | Double-Escape cancellation | ✅ |
 
 ## Phase 4 — Plugin Ecosystem 🚧 (In Progress)

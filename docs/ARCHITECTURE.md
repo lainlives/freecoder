@@ -104,7 +104,8 @@ the HTTP API (`GET /v1/events`) and the TUI for live inspection.
 
 `Agent::run()` implements a turn-based state machine:
 
-1. **Prompt** → build messages from session history + current prompt.
+1. **Prompt** → build messages from session history + current prompt, with any
+   pinned messages inserted before the latest user turn.
 2. **Call provider** → stream response via SSE or blocking.
 3. **Handle tool calls** → for each tool call:
    - Look up tool in `ToolRegistry`.
@@ -122,6 +123,7 @@ individual tool executions and provider streams.
 stores:
 - `id` (UUID), `created_at`, `updated_at`
 - JSON array of `Message` objects (user/assistant/tool)
+- JSON metadata, including `pinned_messages` injected into requests
 - Context window accounting (token counts per message)
 
 When `persist_sessions` is `false` or SQLite is unavailable, sessions live in
@@ -169,6 +171,7 @@ Both share the same rendering logic (`render.hpp`). The TUI supports:
 - Chat view with streaming responses
 - Tool call panel (live status, duration)
 - Session browser (`/sessions` command)
+- Pinned-context view (`/pinned` command)
 - Double-Escape cancellation of in-flight work
 
 ## MCP client

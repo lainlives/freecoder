@@ -189,6 +189,9 @@ resumed with `--session <id>`.
 
 - `freecoder sessions` — list recorded sessions (newest first).
 - `/sessions` in the TUI — list sessions; `/sessions <id>` resumes one.
+- Pin context with the `pin.message` tools; `/pinned` in the TUI shows what is
+  pinned. Pins live in session metadata and are injected before the latest user
+  turn on every request.
 - `--session-db PATH` — override the database location.
 - `--session ID` — continue an existing session.
 - Set `"session": { "persist": false }` (or build without SQLite) to keep

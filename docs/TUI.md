@@ -86,6 +86,7 @@ Type `/` or press `Tab` to discover and autocomplete commands:
 | `/models` | List available models for configured provider |
 | `/tools` | List registered agent tools |
 | `/todos` | Show current todo list |
+| `/pinned` | Show messages pinned into the session context |
 | `/status` | Display engine, provider, model, endpoint, and session info |
 | `/sessions` | List saved sessions (newest first) |
 | `/sessions <id>` | Resume a session (`/session new` starts a fresh session) |
@@ -107,6 +108,21 @@ Type `/` or press `Tab` to discover and autocomplete commands:
 - `Enter` to resume the selected session
 - `Esc` to close
 
+### `/pinned` command
+
+Lists the messages pinned into the active session's context:
+
+```
+pinned messages (injected before the latest user turn):
+  [0] user: prefer table-driven tests
+  [1] user: remember the API key lives in .env
+```
+
+Pins are managed by the `pin.message` / `unpin.message` / `list.pinned` /
+`clear.pinned` tools (at most five are kept; pinning a sixth evicts the
+oldest). The remote backend reports that pinned context is managed by the
+server.
+
 ## Local vs Remote mode
 
 | Aspect | Local (`freecoder tui`) | Remote (`freecoder --server URL tui`) |
@@ -114,6 +130,7 @@ Type `/` or press `Tab` to discover and autocomplete commands:
 | Agent execution | In-process | Server process |
 | Plugins | Loaded locally | Loaded on server |
 | Sessions | Local SQLite | Server SQLite |
+| Pinned context | Local session metadata (`/pinned`) | Server-managed |
 | Tools | Local registry | Server registry |
 | Cancellation | Direct `CancellationToken` | HTTP `DELETE /agent/run` + SSE |
 | Latency | None | Network RTT |
@@ -193,6 +210,8 @@ public:
 - Sessions are saved to SQLite automatically (same as CLI).
 - `/sessions` lists sessions from the active store (local or remote).
 - Resuming a session loads its message history into the chat view.
+- `/pinned` lists the pinned context messages of the active session; they are
+  injected into every model request.
 - The current session ID is shown in the header.
 
 ## Customization

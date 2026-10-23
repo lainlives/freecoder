@@ -1,5 +1,6 @@
 #include "freecoder/agent/agent.hpp"
 
+#include <algorithm>
 #include <iterator>
 #include <string>
 #include <utility>
@@ -27,6 +28,50 @@ using json = nlohmann::json;
     tokens += estimate_string_tokens(part.tool_name);
   }
   return tokens;
+}
+
+/// Build the message list sent to the model for one step: `transcript` with the
+/// session's pinned messages spliced in just before the most recent user turn.
+/// Pins are request-only; the transcript and session log stay unchanged.
+[[nodiscard]] std::vector<Message> messages_for_request(const std::vector<Message>& transcript,
+                                                        const SessionStore* session,
+                                                        const std::string& session_id) {
+  if (session == nullptr || session_id.empty()) {
+    return transcript;
+  }
+  auto metadata = session->metadata(session_id);
+  if (!metadata || !metadata->is_object()) {
+    return transcript;
+  }
+  const json pinned_json = metadata->value("pinned_messages", json::array());
+  if (!pinned_json.is_array() || pinned_json.empty()) {
+    return transcript;
+  }
+
+  std::vector<Message> pinned;
+  pinned.reserve(pinned_json.size());
+  for (const auto& item : pinned_json) {
+    if (!item.is_object()) {
+      continue;
+    }
+    try {
+      pinned.push_back(item.get<Message>());
+    } catch (const nlohmann::json::exception&) {
+      // Skip malformed pins rather than failing the whole run.
+    }
+  }
+  if (pinned.empty()) {
+    return transcript;
+  }
+
+  std::vector<Message> messages = transcript;
+  const auto last_user =
+      std::find_if(messages.rbegin(), messages.rend(),
+                   [](const Message& message) { return message.role == Role::User; });
+  const auto insert_at =
+      last_user == messages.rend() ? messages.end() : std::prev(last_user.base());
+  messages.insert(insert_at, pinned.begin(), pinned.end());
+  return messages;
 }
 
 }  // namespace
@@ -158,50 +203,7 @@ core::Result<AgentRun> Agent::run(std::vector<Message> initial, const AgentConfi
     emit("agent.step", {{"step", step}, {"state", "planning"}});
 
     GenerateRequest request;
-    // Build request messages with pinned messages inserted before most recent user prompt
-    std::vector<Message> request_messages = transcript_;
-    if (deps_.session != nullptr) {
-      // Get pinned messages from session metadata
-      auto metadata_result = deps_.session->metadata(session_id_);
-      if (metadata_result && metadata_result->is_object()) {
-        auto metadata = *metadata_result;
-        json pinned_json = metadata.value("pinned_messages", json::array());
-        if (pinned_json.is_array()) {
-          // Convert JSON messages to Message objects
-          std::vector<Message> pinned_messages;
-          for (const auto& item : pinned_json) {
-            if (item.is_object()) {
-              try {
-                Message msg;
-                from_json(item, msg);
-                pinned_messages.push_back(std::move(msg));
-              } catch (const nlohmann::json::exception&) {
-                continue;
-              }
-            }
-          }
-
-          // Insert pinned messages before the most recent user message
-          if (!pinned_messages.empty() && !request_messages.empty()) {
-            // Find the last user message in transcript
-            auto last_user_it =
-                std::find_if(request_messages.rbegin(), request_messages.rend(),
-                             [](const Message& m) { return m.role == agent::Role::User; });
-            if (last_user_it != request_messages.rend()) {
-              // Insert pinned messages before the last user message
-              // (`base()` points one past the found element).
-              auto insert_pos = std::prev(last_user_it.base());
-              request_messages.insert(insert_pos, pinned_messages.begin(), pinned_messages.end());
-            } else {
-              // No user message found, append at end
-              request_messages.insert(request_messages.end(), pinned_messages.begin(),
-                                      pinned_messages.end());
-            }
-          }
-        }
-      }
-    }
-    request.messages = request_messages;
+    request.messages = messages_for_request(transcript_, deps_.session, session_id_);
     request.tools = tools;
     request.model = config.model;
     request.options = config.options;

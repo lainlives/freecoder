@@ -37,6 +37,10 @@ struct ToolContext {
   /// (e.g. `task`). Null when the tool is invoked outside an agent loop.
   agent::ModelProvider* model = nullptr;
   ToolRegistry* tools = nullptr;
+
+  /// Session store and the active session id, provided when a tool needs to
+  /// read or update session state (e.g. `pin.message`). Both are null when the
+  /// tool is invoked outside a session.
   agent::SessionStore* session = nullptr;
   const std::string* session_id = nullptr;
 
