@@ -30,7 +30,7 @@ fi
 
 # Set ROCm environment variables
 echo "Setting up ROCm environment..."
-export ROCM_HOME=/home/lainlives/opt/rocm-7.2.2
+export ROCM_HOME=/opt/rocm
 export HIP_ROOT_DIR=${ROCM_HOME}
 export HIP_PATH=${ROCM_HOME}
 export HSA_PATH=${ROCM_HOME}
@@ -44,9 +44,9 @@ export CXX=${ROCM_HOME}/llvm/bin/clang++
 export HIPCC=${ROCM_HOME}/bin/hipcc
 
 # GPU architecture and targets
-export GPU_ARCH=gfx1202
-export AMDGPU_TARGETS=gfx900:xnack+,gfx906:xnack-,gfx90a:xnack-,gfx1030:xnack-,gfx1100:xnack+
-export CMAKE_HIP_ARCHITECTURES="gfx900:xnack-,gfx906:xnack-,gfx90a:xnack-,gfx1030:xnack-,gfx1100:xnack-"
+export GPU_ARCH=gfx1201
+export AMDGPU_TARGETS=gfx1201:xnack+
+export CMAKE_HIP_ARCHITECTURES="gfx1201:xnack-,"
 export CMAKE_ROCm_ARCH=$AMDGPU_TARGETS
 
 export ROCM_HOME/lib64:/usr/lib64:/lib64
